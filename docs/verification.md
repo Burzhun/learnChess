@@ -1,3 +1,22 @@
+# 2026-11-27 — API origin redirect-loop fix
+
+The reported frontend session request returned a 308 with Location pointing to itself. Read-only requests confirmed the same redirect from the API URL with a doubled path slash; the normal API URL returned a separate 500. The supplied frontend API_ORIGIN ended in `/`.
+
+Changed apps/web/config/api-origin.ts and its regression tests, apps/web/next.config.ts, .env.example and deployment/decision notes. Normalization trims whitespace/root slashes for all three proxy routes, retains the local fallback and rejects invalid or credential-bearing origins without echoing their values. No dependencies changed; no install was necessary.
+
+Actual results with local Node 20.17.0/npm 10.8.2:
+
+- `npx --no-install vitest run apps/web/config/api-origin.test.ts`: 3 tests passed.
+- `npm run build --workspace=@chess-coach/web` with temporary `API_ORIGIN=http://127.0.0.1:3001/`: passed. The production routes manifest contains normalized community, Socket.IO and AI destinations with no doubled path slashes.
+- `npm run typecheck`: all workspaces passed.
+- `npm run lint`: passed with zero warnings.
+- `npm run test:e2e:production -- e2e/auth.spec.ts`: 3 production Chromium tests passed in 29.0s, including real registration, session restoration, login/logout, theme/mobile accessibility and authentication failure handling against isolated test storage.
+- `npm run format:check` and `git diff --check`: passed. Git reported only line-ending conversion notices. The built-artifact credential scan found zero leaks. Local web/API development services were restarted successfully after browser tests.
+
+No deployment was performed. Set the frontend project's API_ORIGIN to `https://learn-chess-server.vercel.app` and redeploy. The normal API endpoint's 500 remains undiagnosed pending sanitized Vercel runtime logs. No full unit/browser suite, Docker or hosted CI run is claimed. Manual check after deployment: the frontend session request should stop redirecting to itself; investigate any remaining 500 in the API project's runtime logs.
+
+---
+
 # 2026-11-27 — Redis sharing across API services
 
 Implemented the requested shared socket transport using pinned @socket.io/redis-adapter 8.3.0 and ioredis 6.1.0. Redis forwards game/lobby events and hashed-session-room disconnections between API processes; PostgreSQL remains authoritative. Raw session tokens/CSRF values are held in a local WeakMap rather than adapter-visible socket metadata. The real Redis URL is only in ignored server .env. Remote connections use verified TLS and explicit SNI; no browser credential or local engine/provider dependency was added.

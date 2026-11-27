@@ -13,6 +13,8 @@ The API also serves optional registration, friends and assisted games. Set serve
 
 PostgreSQL provides durable storage and Redis now shares socket broadcasts/session revocation. This does **not** claim a verified Vercel deployment: the clock poller is still an in-process timer, so function-only hosting needs a scheduler compatible with function lifetimes and production deployment testing. Redis connection settings and two-process verification are documented in [realtime operations](realtime.md).
 
+On Vercel, set `API_ORIGIN` on the **frontend project**, for example `https://your-api.vercel.app`, and redeploy it after any change. Use the API origin without an `/api` suffix. Whitespace/trailing slashes are normalized before building all community, AI and Socket.IO rewrites. Malformed origins, embedded credentials, paths, query strings and fragments fail the build with a sanitized message. Browser requests intentionally retain the frontend URL; the server forwards them. A trailing slash previously produced `//api/...` and a 308 back to the same frontend path. For the reported deployment, use `https://learn-chess-server.vercel.app` and redeploy the frontend. If the normal API URL itself returns 500, inspect the API project's runtime logs; that failure is separate from URL normalization.
+
 Production smoke checks before opening access:
 
 - Homepage, analysis and privacy return 200; worker JS and WASM return correct MIME types. GPL license and corresponding source/network download alongside the engine.

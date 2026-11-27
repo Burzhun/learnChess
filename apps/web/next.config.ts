@@ -1,21 +1,13 @@
 import type { NextConfig } from 'next';
 import { resolve } from 'node:path';
+import { apiRewrites } from './config/api-origin';
 const config: NextConfig = {
   poweredByHeader: false,
   output: 'standalone',
   outputFileTracingRoot: resolve(import.meta.dirname, '../..'),
   allowedDevOrigins: ['127.0.0.1'],
   async rewrites() {
-    return [
-      ...['/api/community/:path*', '/socket.io/:path*'].map((source) => ({
-        source,
-        destination: `${process.env.API_ORIGIN ?? 'http://127.0.0.1:3001'}${source}`,
-      })),
-      {
-        source: '/api/ai/:path*',
-        destination: `${process.env.API_ORIGIN ?? 'http://127.0.0.1:3001'}/api/ai/:path*`,
-      },
-    ];
+    return apiRewrites(process.env.API_ORIGIN);
   },
   async headers() {
     return [

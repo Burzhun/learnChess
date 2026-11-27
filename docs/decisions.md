@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-11-27 — Normalize API proxy origins
+
+A frontend Vercel deployment used an API origin ending in `/`. Concatenating proxy paths produced `//api/...`; the API host returned a 308 to the normal path, which the frontend rewrote into the same malformed destination. Normalize whitespace and root slashes with URL.origin before building community, AI and Socket.IO rewrites. Accept only HTTP(S) origins without credentials, paths, queries or fragments; never include the configured value in validation errors. Preserve relative browser requests and same-origin account cookies. Changing API_ORIGIN requires rebuilding/redeploying the frontend. The API host's independently observed 500 requires runtime logs and is not fixed by this change.
+
 - 2026-11-27 — Add Restart beside the local Stockfish board and share its handler with New game. Reset using the current study's complete initial FEN, so custom placement, turn and rights survive; retain player color/difficulty and let the existing new-study remount/cancellation clear transient UI and old searches. Do not rewind shared friend games.
 
 - 2026-11-27 — Hide the entire redundant coaching-level control in local Stockfish games when the engine panel receives a fixed difficulty. Keep the existing shared-strength logic and independent study/friend settings. Update existing browser checks to assert the selector is absent and verify each coached reply still uses the selected difficulty.
