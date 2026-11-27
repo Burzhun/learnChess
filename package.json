@@ -14,9 +14,14 @@
     "postinstall": "node scripts/prepare-engine.mjs",
     "dev": "node scripts/dev.mjs",
     "start": "node scripts/dev.mjs",
+    "dev:web": "node scripts/dev.mjs",
     "dev:api": "npm run dev --workspace=@chess-coach/api",
     "dev:all": "node scripts/dev-all.mjs",
+    "start:web": "node scripts/dev.mjs",
+    "start:api": "npm run dev --workspace=@chess-coach/api",
     "start:production": "npm run start --workspace=@chess-coach/web",
+    "start:production:web": "npm run start --workspace=@chess-coach/web",
+    "start:production:api": "npm run start --workspace=@chess-coach/api",
     "build": "npm run build --workspace=@chess-coach/web && npm run build --workspace=@chess-coach/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . --max-warnings=0",
@@ -44,6 +49,9 @@
     "vitest": "4.1.12"
   },
   "overrides": {
+    "@nestjs/platform-socket.io": {
+      "socket.io": "4.8.4"
+    },
     "vite": "6.4.6",
     "typescript-eslint": "$typescript-eslint",
     "@typescript-eslint/typescript-estree": {

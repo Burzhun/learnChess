@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { createServer } from 'node:http';
+import { Server } from 'socket.io';
 import { CommunityService } from './service';
-import { CommunityHub } from './hub';
+import { CommunityGateway } from './gateway';
 import { redisClientOptions, redisSettings } from './redis';
 
 it('keeps transport credentials server-side and requires verified TLS outside localhost', () => {
@@ -60,11 +61,12 @@ it('scopes default channels by database rather than credentials and supports exp
 });
 it('fails configured invalid Redis closed instead of accepting isolated online writes', async () => {
   const service = new CommunityService(null);
-  const hub = new CommunityHub(createServer(), service, {
+  const hub = new CommunityGateway(service, {
     redis: { url: 'invalid', prefix: 'test' },
   });
+  hub.afterInit(new Server(createServer(), { serveClient: false }));
   try {
-    await hub.initialize();
+    await hub.onApplicationBootstrap();
     expect(hub.available).toBe(false);
     await expect(service.requestFriend('player', {})).rejects.toMatchObject({
       status: 503,

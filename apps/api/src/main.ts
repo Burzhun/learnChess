@@ -1,11 +1,10 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { IoAdapter } from '@nestjs/platform-socket.io';
 import { AppModule } from './app.js';
 import { json } from 'express';
 import { loadEnvFile } from 'node:process';
-import { COMMUNITY_SERVICE } from './community/controller';
-import { CommunityHub } from './community/hub';
-import { redisSettings } from './community/redis';
 try {
   loadEnvFile('../../.env');
 } catch (error) {
@@ -13,15 +12,12 @@ try {
     throw error;
 }
 
-const app = await NestFactory.create(AppModule, { bodyParser: false });
-app.use(json({ limit: '8kb', strict: true }));
-app.enableShutdownHooks();
-const community = app.get(COMMUNITY_SERVICE);
-const hub = new CommunityHub(app.getHttpServer(), community, {
-  redis: redisSettings(),
+const app = await NestFactory.create(AppModule, new ExpressAdapter(), {
+  bodyParser: false,
 });
-community.closeConnections = () => hub.close();
-await hub.initialize();
+app.use(json({ limit: '8kb', strict: true }));
+app.useWebSocketAdapter(new IoAdapter(app));
+app.enableShutdownHooks();
 await app.init();
 // Vercel captures listen() during import and binds the server afterward. Awaiting
 // Nest's listen promise here would prevent that import from ever completing.

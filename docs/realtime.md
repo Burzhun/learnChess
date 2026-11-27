@@ -2,6 +2,14 @@
 
 Multiple API processes share game/lobby events and session disconnection through the official Socket.IO Redis adapter. PostgreSQL stores accounts, sessions, games, clocks, revisions, commands and AI budgets. Redis Pub/Sub stores no durable game records, cache keys or player evaluations. Each process keeps only its connected sockets and room membership locally; Redis forwards matching broadcasts and room-management commands to its peers.
 
+## NestJS gateway
+
+`apps/api/src/community/gateway.ts` uses `@WebSocketGateway`, `@WebSocketServer` and separate `@SubscribeMessage` methods for `game:join`, `game:move` and `game:resign`. Nest injects the existing community service and Redis settings. `afterInit` installs authentication, notifications and bounded timers; `onApplicationBootstrap` waits for the bounded Redis startup check. Connection/disconnection hooks manage user/session rooms and process-local credentials. Shutdown is idempotent and closes sockets, timers and Redis through Nest's lifecycle.
+
+The gateway shares the API's HTTP server and existing `/socket.io` path; no additional public port or client protocol change is needed. Messages still require a real acknowledgment callback, return the existing `GameAck` contract, revalidate the session and delegate legal-move/revision/clock rules to the community service. Socket metadata contains only user ID/session hash. Exact allowed origins, the 16 KiB payload cap, WebSocket-only transport and server-side rate limits remain enforced. The HTTP and Socket.IO adapters are imported explicitly so runtime resolution does not depend on npm hoisting optional Nest drivers. Pinned gateway packages match Nest 11.2.11, with the Socket.IO adapter using the existing 4.8.4 server version.
+
+The entrypoint keeps `await app.init()` followed by a non-awaited `app.listen()` so Vercel's captured-listen bootstrap does not deadlock. Using a Nest gateway does not itself change the hosted function/clock scheduling limitations below.
+
 Use server-only environment variables on **every** API instance:
 
 ```dotenv

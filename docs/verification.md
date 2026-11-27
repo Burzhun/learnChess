@@ -1,3 +1,50 @@
+# 2026-11-27 — NestJS gateway socket handling
+
+Adapted the user's external ProjectSocketGateway as a structural reference. Replaced the manually constructed community/hub.ts with community/gateway.ts: WebSocketGateway/WebSocketServer decorators, injected service/options, separate SubscribeMessage handlers, init/connect/disconnect/bootstrap/shutdown hooks, and explicit manual acknowledgments. Register it in AppModule and explicitly configure Express/Socket.IO adapters in main.ts. Existing event names, HTTP port/path, exact Origin checks, session/CSRF validation, 16 KiB cap, legal/revision/clock rules, Redis sharing and process-local raw credentials remain. Added matching Nest 11.2.11 gateway packages and pinned the adapter to the existing Socket.IO 4.8.4. Updated gateway/protocol tests, Redis fail-closed checks, plan/operations/decision docs, lockfile and production dependency notices. The external reference file was read only. Existing separate-start-command edits and generated next-env.d.ts changes were preserved.
+
+Actual verification with local Node 20.17.0/npm 10.8.2:
+
+| Command/check                                                                                                         | Actual result                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm install --workspace=@chess-coach/api --save-exact @nestjs/websockets@11.2.11 @nestjs/platform-socket.io@11.2.11` | Added 11 packages, removed 4 during dependency reorganization; audit reported zero vulnerabilities.                                                                                                                                         |
+| `npm test`                                                                                                            | **113 passed in 26 files**, 191.30s. Covers real socket authorization, malformed input, metadata privacy, legal moves, reconnect, logout, flag fall and resignation; invalid/missing ACKs do not access storage.                            |
+| `npm run build --workspace=@chess-coach/api`                                                                          | Passed; 186.6 kB compiled API bundle.                                                                                                                                                                                                       |
+| `npm run typecheck`                                                                                                   | All workspaces passed.                                                                                                                                                                                                                      |
+| `npm run lint`, `npm run format:check`, `git diff --check`                                                            | Passed; Git printed only line-ending conversion notices.                                                                                                                                                                                    |
+| `node .cache/verify-api-deployment.mjs --vercel`                                                                      | Passed with exit 0. Compiled bundle outside the repository, with no internal workspace packages, finishes intercepted startup and returns health 200 / unconfigured accounts 503.                                                           |
+| `npx --no-install playwright test --config .cache/gateway-playwright.config.ts`                                       | **2 multiplayer browser tests passed in 2.3m** against two actual API processes sharing Redis. Moves, clocks, private helpers, reconnect, rematches, logout, resignation, independent helper rules, mobile layout and accessibility passed. |
+| `node scripts/license-notices.mjs`                                                                                    | Regenerated 214 production dependency notices; new Nest packages have license text. The existing tokenizer metadata-only notice remains.                                                                                                    |
+| `npm audit --omit=dev` and built-artifact credential scan                                                             | Zero vulnerabilities and zero credential leaks.                                                                                                                                                                                             |
+
+The default development apps were already listening on 3000/3001 and were left running. Browser verification used ignored copies of the existing test runner/proxy on isolated API ports 3311/3312 and frontend 3310, with test-facing origins 3100/3200. Both origins forwarded account requests to the isolated fixture API, never the running development API. PostgreSQL tables and Redis channels used unique fixture prefixes; no application table or unrelated Redis key was targeted. This runs the existing multiplayer scenarios with the same browser protocol while avoiding the occupied default test ports. The existing compiled frontend was used; no new frontend build was needed for the API refactor.
+
+Initial checks caught Nest's optional HTTP driver lookup changing after npm hoisting; explicit adapters resolved it. An expanded resignation test initially used the old disconnected client and was corrected to use the reconnected socket before the successful full suite. No deployment, Vercel CLI build, Docker run or hosted CI run is claimed. Manual check: connect two accounts to a friend game, exchange moves, reconnect one browser and verify the same position and clocks; then resign and offer a rematch. Hosted function/clock scheduling remains separate verification work.
+
+---
+
+# 2026-11-27 — Start aliases run current source with hot reload
+
+The user clarified that start:web/start:api should run current source rather than compiled artifacts. Updated these root aliases to use the same Next.js development launcher and tsx watch command as dev:web/dev:api. Added explicit start:production:web and start:production:api aliases for compiled startup, retained the existing start:production alias, and corrected README examples. No dependencies, application source or build configuration changed.
+
+Actual checks: both dev aliases and both revised start aliases returned HTTP 200 on temporary ports. A timestamp-only change to the API entrypoint triggered the tsx watcher restart; restored its timestamp afterward. Both explicit production aliases were also checked against existing builds. The temporary smoke runner handles Windows descendants exiting during process-tree cleanup and stops only its own processes. npm run lint and Prettier checks passed. The previous turn's all-workspace typecheck passed; unit/browser suites and builds were not rerun for these npm aliases. The pre-existing next-env.d.ts change was preserved. No install is needed. Run npm run start:web and npm run start:api in separate terminals from the repository root; neither command requires npm run build.
+
+---
+
+# 2026-11-27 — Separate web/API npm commands
+
+Added root dev:web, start:web and start:api scripts alongside the existing dev:api and dev:all. README now shows separate development terminals and build-then-start production usage. No dependencies or application logic changed; no install or new build was needed. The pre-existing generated next-env.d.ts change was preserved.
+
+Actual checks using local Node 20.17.0/npm 10.8.2:
+
+- Started npm run dev:web, dev:api, start:web and start:api independently on temporary ports 3211–3214. Both web modes returned homepage HTTP 200; both API modes returned the validated health contract with HTTP 200. Production startup used the existing compiled artifacts. API checks disabled database/Redis/AI, avoiding application-data changes. Stopped only the process trees created for these checks.
+- npm run typecheck: all workspaces passed.
+- npm run lint: passed with zero warnings.
+- Prettier checks for changed files and git diff --check: passed. Git printed only line-ending conversion notices.
+
+Unit/browser suites were not rerun for these script aliases; actual separate-process startup exercises the changed commands directly. Manual use: run npm run dev:web and npm run dev:api in separate terminals from the repository root. Production: npm run build, then npm run start:web and npm run start:api in separate terminals.
+
+---
+
 # 2026-11-27 — API startup deadlock under Vercel listen interception
 
 Read-only deployment probes found that the frontend homepage, /play and /login returned 200 and rendered in fresh Chromium without page errors or failed asset requests. Local Stockfish coaching loaded. API/session probes timed out with no response after 20 seconds, and the direct /health probe still had no response after 45 seconds. The user reported no runtime logs.

@@ -1,10 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import { NestFactory } from '@nestjs/core';
+import { ExpressAdapter } from '@nestjs/platform-express';
 import { AppModule } from './app';
 
 it('serves health without provider credentials', async () => {
   vi.stubEnv('DATABASE_URL', '');
-  const app = await NestFactory.create(AppModule, { logger: false });
+  vi.stubEnv('REDIS_URL', '');
+  const app = await NestFactory.create(AppModule, new ExpressAdapter(), {
+    logger: false,
+  });
   try {
     await app.listen(0, '127.0.0.1');
     const response = await fetch(`${await app.getUrl()}/health`);

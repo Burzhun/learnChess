@@ -10,6 +10,11 @@ import { COMMUNITY_SERVICE, CommunityController } from './community/controller';
 import { CommunityService } from './community/service';
 import { CommunityStore } from './community/store';
 import { databaseOptions } from './database';
+import {
+  CommunityGateway,
+  COMMUNITY_GATEWAY_OPTIONS,
+} from './community/gateway';
+import { redisSettings } from './community/redis';
 
 @Controller()
 export class HealthController {
@@ -22,6 +27,11 @@ export class HealthController {
 @Module({
   controllers: [HealthController, AiController, CommunityController],
   providers: [
+    CommunityGateway,
+    {
+      provide: COMMUNITY_GATEWAY_OPTIONS,
+      useFactory: () => ({ redis: redisSettings() }),
+    },
     {
       provide: COMMUNITY_SERVICE,
       useFactory: async () => {

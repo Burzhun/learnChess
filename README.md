@@ -21,13 +21,31 @@ For registration, friends and multiplayer, set the server-only `DATABASE_URL` in
 npm run dev:all
 ```
 
-The NestJS API stores accounts, friendships and confirmed game moves, synchronizes friend games through Socket.IO, and optionally proxies AI requests. All chess evaluations still run locally in each browser. No provider key is needed for multiplayer. You can also start the API separately, in a second terminal:
+The NestJS API stores accounts, friendships and confirmed game moves, synchronizes friend games through Socket.IO, and optionally proxies AI requests. All chess evaluations still run locally in each browser. No provider key is needed for multiplayer. To run the apps separately, use two terminals from the repository root:
 
 ```sh
+# Terminal 1: web development server (http://localhost:3000)
+npm run dev:web
+
+# Terminal 2: API development server with file watching
 npm run dev:api
 ```
 
+`npm run start:web` and `npm run start:api` are equivalent development commands. Both run the current source without a build step: the web uses Next.js Fast Refresh, and the API restarts automatically when source files change.
+
 API health is http://127.0.0.1:3001/health. Local play, studies, coaching and browser Stockfish work with just `npm start`.
+
+For production mode, build once, then start each app in its own terminal:
+
+```sh
+npm run build
+
+# Terminal 1: compiled web app
+npm run start:production:web
+
+# Terminal 2: compiled API
+npm run start:production:api
+```
 
 ## Playing
 

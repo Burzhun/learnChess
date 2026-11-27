@@ -8,11 +8,12 @@ import { afterEach, expect, it as test, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { ExpressAdapter } from '@nestjs/platform-express';
 import { json } from 'express';
 import { io, type Socket } from 'socket.io-client';
 import { CommunityService } from './service';
 import { CommunityController, COMMUNITY_SERVICE } from './controller';
-import { CommunityHub } from './hub';
+import { CommunityGateway } from './gateway';
 import { csrfFor, sessionHash } from './security';
 import type { GameAck, GameSettings } from '@chess-coach/contracts';
 const it = test.skipIf(!databaseTests);
@@ -197,16 +198,17 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
   const api = await service();
   @Module({
     controllers: [CommunityController],
-    providers: [{ provide: COMMUNITY_SERVICE, useValue: api }],
+    providers: [
+      CommunityGateway,
+      { provide: COMMUNITY_SERVICE, useValue: api },
+    ],
   })
   class TestModule {}
-  const app = await NestFactory.create(TestModule, {
+  const app = await NestFactory.create(TestModule, new ExpressAdapter(), {
     logger: false,
     bodyParser: false,
   });
   app.use(json({ limit: '8kb', strict: true }));
-  const hub = new CommunityHub(app.getHttpServer(), api);
-  api.closeConnections = () => hub.close();
   const sockets: Socket[] = [];
   await app.listen(0, '127.0.0.1');
   const url = await app.getUrl();
@@ -228,14 +230,14 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
       },
       body: JSON.stringify(body),
     });
-  const connect = (token?: string, csrf?: string) =>
+  const connect = (token?: string, csrf?: string, allowed = origin) =>
     new Promise<Socket>((resolve, reject) => {
       const socket = io(url, {
         transports: ['websocket'],
         forceNew: true,
         reconnection: false,
         extraHeaders: {
-          Origin: origin,
+          Origin: allowed,
           ...(token ? { Cookie: `cc_account=${token}` } : {}),
         },
         auth: { csrf },
@@ -286,8 +288,22 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
     ).toBe(403);
     await expect(connect()).rejects.toThrow();
     await expect(connect(token, 'wrong')).rejects.toThrow();
+    await expect(
+      connect(token, a.csrf, 'https://untrusted.example'),
+    ).rejects.toThrow();
     const white = await connect(token, a.csrf);
     const black = await connect(b.token, b.csrf);
+    const serverSocket = [
+      ...app.get(CommunityGateway).io.sockets.sockets.values(),
+    ].find((socket) => socket.data.userId === a.user.id)!;
+    expect(serverSocket.data).toEqual({
+      hash: sessionHash(token),
+      userId: a.user.id,
+    });
+    expect(await emit(white, 'game:join', { gameId: 123 })).toMatchObject({
+      ok: false,
+      code: 'INVALID',
+    });
     expect((await emit(white, 'game:join', { gameId: game.id })).ok).toBe(true);
     await emit(black, 'game:join', { gameId: game.id });
     const update = new Promise<unknown>((resolve) =>
@@ -326,6 +342,22 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
     expect((await post('logout', {}, cookie, a.csrf)).status).toBe(201);
     await disconnected;
     expect((await api.session(token)).user).toBeNull();
+    // A different decorated handler must preserve the existing resignation ACK.
+    await api.invite(b.user.id, { friendId: a.user.id, color: 'white' });
+    const nextGame = (await api.invitationAction(a.user.id, {
+      id: (await api.lobby(a.user.id)).invitations[0]!.id,
+      action: 'accept',
+    }))!;
+    expect(
+      await emit(reconnected, 'game:resign', {
+        gameId: nextGame.id,
+        revision: 0,
+        commandId: randomUUID(),
+      }),
+    ).toMatchObject({
+      ok: true,
+      game: { status: 'finished', reason: 'White resigned', result: '0-1' },
+    });
   } finally {
     for (const socket of sockets) socket.disconnect();
     await app.close();
