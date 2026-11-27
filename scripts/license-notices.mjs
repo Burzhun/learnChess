@@ -47,7 +47,9 @@ for (const entries of Object.values(inventory))
       ? join(dirname(require.resolve('next/package.json')), 'license.md')
       : ['client-only', 'react-compiler-runtime'].includes(entry.name)
         ? join(dirname(require.resolve('react/package.json')), 'LICENSE')
-        : undefined;
+        : ['pg-types', 'pgpass'].includes(entry.name)
+          ? join(directory, 'README.md')
+          : undefined;
     if (!files.length && fallback) {
       sections.push(
         `\nUpstream project license\n${await readFile(fallback, 'utf8')}\n`,

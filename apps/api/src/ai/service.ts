@@ -14,28 +14,34 @@ import {
 import { type AiConfig } from './config';
 import { type Provider } from './provider';
 import { AiStore } from './store';
-
 const PROMPT_VERSION = 'grounded-1';
 export class AiService {
   private readonly flights = new Map<
     string,
-    Promise<{ source: 'llm'; cached: boolean; explanation: AiExplanation }>
+    Promise<{
+      source: 'llm';
+      cached: boolean;
+      explanation: AiExplanation;
+    }>
   >();
   constructor(
     readonly config: AiConfig,
-    readonly store: AiStore,
+    readonly store: AiStore | null,
     private readonly provider: Provider,
   ) {}
-  onModuleDestroy(): void {
-    this.store.close();
+  async onModuleDestroy(): Promise<void> {
+    await this.store?.close();
   }
-  status(session: string) {
+  async status(session: string) {
+    if (!this.store)
+      return { available: false, remainingToday: 0, globalAvailable: false };
     const day = new Date().toISOString().slice(0, 10);
     return {
       available: this.config.enabled,
-      remainingToday: this.store.remaining(session, day, this.config),
+      remainingToday: await this.store.remaining(session, day, this.config),
       globalAvailable:
-        this.config.enabled && this.store.globalAvailable(day, this.config),
+        this.config.enabled &&
+        (await this.store.globalAvailable(day, this.config)),
     };
   }
   async explain(input: unknown, session: string, ip: string) {
@@ -53,8 +59,13 @@ export class AiService {
     } catch {
       throw new HttpException('Invalid position or illegal move', 400);
     }
-    this.store.throttle(ip, new Date(), this.config.ipLimit);
-    this.store.throttle(`session:${session}`, new Date(), 10);
+    if (!this.store)
+      throw new HttpException(
+        'AI unavailable. Local coaching remains available.',
+        503,
+      );
+    await this.store.throttle(ip, new Date(), this.config.ipLimit);
+    await this.store.throttle(`session:${session}`, new Date(), 10);
     // Client analysisEvidence is deliberately omitted, including claimed scores/PVs.
     const facts = evidence.slice(0, 3).map((e) => renderEvidence(e));
     const key = createHash('sha256')
@@ -73,12 +84,12 @@ export class AiService {
         ]),
       )
       .digest('hex');
-    const cached = this.store.cache(key);
+    const cached = await this.store.cache(key);
     if (cached) {
       this.validate(cached, fen, request.moveUci, evidence);
-      this.store.db
+      await this.store.db
         .prepare(
-          'INSERT INTO provider_usage(day,calls,reserved,cache_hits) VALUES(?,0,0,1) ON CONFLICT(day) DO UPDATE SET cache_hits=cache_hits+1',
+          'INSERT INTO provider_usage(day,calls,reserved,cache_hits) VALUES($1,0,0,1) ON CONFLICT(day) DO UPDATE SET cache_hits=provider_usage.cache_hits+1',
         )
         .run(new Date().toISOString().slice(0, 10));
       return { source: 'llm' as const, cached: true, explanation: cached };
@@ -90,7 +101,10 @@ export class AiService {
       );
     const existing = this.flights.get(key);
     if (existing) return existing;
-    const messages: { role: 'system' | 'user'; content: string }[] = [
+    const messages: {
+      role: 'system' | 'user';
+      content: string;
+    }[] = [
       {
         role: 'system',
         content:
@@ -179,12 +193,21 @@ export class AiService {
     fen: string,
     move: string,
     evidence: ReturnType<typeof detectEvidence>,
-    messages: { role: 'system' | 'user'; content: string }[],
+    messages: {
+      role: 'system' | 'user';
+      content: string;
+    }[],
     inputBound: number,
     reservation: number,
   ) {
     const day = new Date().toISOString().slice(0, 10);
-    this.store.reserve(key, session, day, reservation, this.config);
+    const store = this.store;
+    if (!store)
+      throw new HttpException(
+        'AI unavailable. Local coaching remains available.',
+        503,
+      );
+    await store.reserve(key, session, day, reservation, this.config);
     const start = Date.now();
     try {
       const response = await this.provider.generate(
@@ -205,7 +228,7 @@ export class AiService {
         response.inputTokens * this.config.inputRate +
           response.outputTokens * this.config.outputRate,
       );
-      this.store.finish(key, day, {
+      await store.finish(key, day, {
         explanation,
         input: response.inputTokens,
         output: response.outputTokens,
@@ -216,7 +239,7 @@ export class AiService {
       return { source: 'llm' as const, cached: false, explanation };
     } catch {
       // Retain the worst-case spend reservation and fresh-generation quota on all failures.
-      this.store.finish(key, day);
+      await store.finish(key, day);
       throw new HttpException(
         'AI unavailable. Local coaching remains available.',
         503,

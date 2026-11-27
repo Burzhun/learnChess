@@ -1,12 +1,14 @@
-import { afterEach, expect, it } from 'vitest';
+import { testDatabase, databaseTests } from '../test-database';
+import { afterEach, expect, it as test } from 'vitest';
 import { DEFAULT_POSITION } from '@chess-coach/chess-core';
 import { aiConfig, type AiConfig } from './config';
 import { AiStore } from './store';
 import { AiService } from './service';
 import { type Provider } from './provider';
+const it = test.skipIf(!databaseTests);
 const stores: AiStore[] = [];
-afterEach(() => {
-  stores.splice(0).forEach((store) => store.close());
+afterEach(async () => {
+  await Promise.all(stores.splice(0).map((store) => store.close()));
 });
 const text = {
   summary: 'A useful development step.',
@@ -16,7 +18,7 @@ const text = {
   referencedLineUci: ['g1f3'],
   caveat: 'Engine quality is not assessed here.',
 };
-function setup(changes: Partial<AiConfig> = {}, custom?: Provider) {
+async function setup(changes: Partial<AiConfig> = {}, custom?: Provider) {
   const config: AiConfig = {
     ...aiConfig({}),
     enabled: true,
@@ -27,7 +29,7 @@ function setup(changes: Partial<AiConfig> = {}, custom?: Provider) {
     outputRate: 2,
     ...changes,
   };
-  const store = new AiStore(':memory:');
+  const store = await testDatabase().ai();
   stores.push(store);
   let calls = 0;
   const provider: Provider = custom ?? {
@@ -55,16 +57,16 @@ const input = {
   language: 'en',
 };
 it('serves cache without spending fresh quota or calling the provider', async () => {
-  const app = setup({ sessionLimit: 1 });
+  const app = await setup({ sessionLimit: 1 });
   expect((await app.service.explain(input, 'session', 'ip')).cached).toBe(
     false,
   );
   expect((await app.service.explain(input, 'session', 'ip')).cached).toBe(true);
   expect(app.calls()).toBe(1);
-  expect(app.service.status('session').remainingToday).toBe(0);
+  expect((await app.service.status('session')).remainingToday).toBe(0);
 });
 it('deduplicates concurrent requests and enforces one active job per session', async () => {
-  const app = setup();
+  const app = await setup();
   const first = app.service.explain(input, 'session', 'ip');
   const second = app.service.explain(input, 'another', 'ip');
   await expect(
@@ -79,23 +81,23 @@ it('fails closed on missing key, quotas, IP limits, daily and monthly ceilings',
     { dailyMicros: 0 },
     { monthlyMicros: 0 },
   ]) {
-    const app = setup(changes);
+    const app = await setup(changes);
     await expect(
       app.service.explain(input, 'session', 'ip'),
     ).rejects.toMatchObject({ status: 503 });
     expect(app.calls()).toBe(0);
   }
-  const quota = setup({ sessionLimit: 0 });
+  const quota = await setup({ sessionLimit: 0 });
   await expect(quota.service.explain(input, 's', 'ip')).rejects.toMatchObject({
     status: 429,
   });
-  const ip = setup({ ipLimit: 0 });
+  const ip = await setup({ ipLimit: 0 });
   await expect(ip.service.explain(input, 's', 'ip')).rejects.toMatchObject({
     status: 429,
   });
 });
 it('rejects invalid moves and discards invented client evidence', async () => {
-  const app = setup();
+  const app = await setup();
   await expect(
     app.service.explain({ ...input, moveUci: 'g1g5' }, 's', 'ip'),
   ).rejects.toMatchObject({ status: 400 });
@@ -109,7 +111,7 @@ it('rejects invalid moves and discards invented client evidence', async () => {
   );
   expect(app.calls()).toBe(1);
   expect(
-    app.store.db
+    await app.store.db
       .prepare('SELECT input,output,actual FROM provider_usage')
       .get(),
   ).toMatchObject({ input: 300, output: 70, actual: 440 });
@@ -121,7 +123,7 @@ it('rejects malformed, invented mate, numeric, and illegal move responses withou
     { ...text, summary: 'Wins 9 points.' },
     { ...text, referencedLineUci: ['e2e5'] },
   ]) {
-    const app = setup(
+    const app = await setup(
       {},
       {
         generate: async () => ({
@@ -137,22 +139,27 @@ it('rejects malformed, invented mate, numeric, and illegal move responses withou
     });
     expect(
       Number(
-        app.store.db
-          .prepare('SELECT COUNT(*) AS total FROM explanation_cache')
-          .get()?.total,
+        (
+          await app.store.db
+            .prepare('SELECT COUNT(*) AS total FROM explanation_cache')
+            .get()
+        )?.total,
       ),
     ).toBe(0);
     expect(
       Number(
-        app.store.db.prepare('SELECT reserved FROM provider_usage').get()
-          ?.reserved,
+        (
+          await app.store.db
+            .prepare('SELECT reserved FROM provider_usage')
+            .get()
+        )?.reserved,
       ),
     ).toBeGreaterThan(0);
   }
 });
 it('keeps reservations when a provider fails and never retries implicitly', async () => {
   let calls = 0;
-  const app = setup(
+  const app = await setup(
     {},
     {
       generate: async () => {
@@ -168,7 +175,7 @@ it('keeps reservations when a provider fails and never retries implicitly', asyn
   expect(calls).toBe(1);
   expect(
     Number(
-      app.store.db.prepare('SELECT reserved FROM provider_usage').get()
+      (await app.store.db.prepare('SELECT reserved FROM provider_usage').get())
         ?.reserved,
     ),
   ).toBeGreaterThan(0);

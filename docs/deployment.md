@@ -1,15 +1,17 @@
 # Deployment and launch gate
 
-The repository has a Next.js standalone web image and a separate NestJS API image in `Dockerfile`. `compose.yaml` connects them, keeps the API off public ports, persists SQLite and starts with AI disabled. A public hosting target has not yet been supplied; no deployment is claimed.
+The repository has a Next.js standalone web image and a separate NestJS API image in `Dockerfile`. `compose.yaml` connects them, keeps the API off public ports, uses an external PostgreSQL database and starts with AI disabled. A public hosting target has not yet been supplied; no deployment is claimed.
 
 ```sh
 docker compose config --quiet
 docker compose up --build -d
 ```
 
-The frontend listens on loopback port 3000. Put a TLS reverse proxy in front and configure the exact public `WEB_ORIGINS`. `API_ORIGIN` is a **web build argument**: rebuild if the API origin changes. Never send provider credentials as build arguments. Only the API receives them at runtime. Keep the API to one process/replica with its durable volume. Do not delete the volume to reset budgets. Container builds have not been executed unless recorded in verification; the local Docker daemon must be running.
+The frontend listens on loopback port 3000. Put a TLS reverse proxy in front and configure the exact public `WEB_ORIGINS`. `API_ORIGIN` is a **web build argument**: rebuild if the API origin changes. Never send provider credentials as build arguments. Only the API receives them at runtime. For multiple API processes, set the same private `REDIS_URL` and channel prefix on every instance. PostgreSQL serializes deadline settlement across running replicas. Persist accounts and budgets in PostgreSQL and enable provider backups. Container builds have not been executed unless recorded in verification; the local Docker daemon must be running.
 
-The API also serves optional registration, friends and assisted games. The existing data volume holds `community.sqlite` alongside AI storage. Forward WebSocket Upgrade/Connection headers for `/socket.io`; the slash-free Socket.IO path must reach Next's external rewrite without an HTTP redirect. Use HTTPS for production account cookies. Account storage, session limits, direct-peer IP throttling and the single-instance restriction are described in [multiplayer operations](multiplayer.md). Local Stockfish and studies continue without the API.
+The API also serves optional registration, friends and assisted games. Set server-only `DATABASE_URL`, `DATABASE_SCHEMA=public` and `DATABASE_SSL=require` on the API host; no local database volume is needed. Forward WebSocket Upgrade/Connection headers for `/socket.io`; the slash-free Socket.IO path must reach Next's external rewrite without an HTTP redirect. Use HTTPS for production account cookies. Account storage, session limits, direct-peer IP throttling and the Redis configuration are described in [multiplayer operations](multiplayer.md). Local Stockfish and studies continue without the API.
+
+PostgreSQL provides durable storage and Redis now shares socket broadcasts/session revocation. This does **not** claim a verified Vercel deployment: the clock poller is still an in-process timer, so function-only hosting needs a scheduler compatible with function lifetimes and production deployment testing. Redis connection settings and two-process verification are documented in [realtime operations](realtime.md).
 
 Production smoke checks before opening access:
 

@@ -1,5 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect as baseExpect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+// Online transitions include a remote PostgreSQL round trip and an 8s socket cap.
+const expect = baseExpect.configure({ timeout: 15000 });
 test.use({ actionTimeout: 15000 });
 
 async function register(page: Page, name: string) {
@@ -52,7 +54,12 @@ test('friend games send moves immediately, synchronize clocks, keep allowed help
   baseURL,
 }) => {
   test.setTimeout(150000);
-  const second = await browser.newContext({ baseURL, serviceWorkers: 'block' });
+  const friendOrigin =
+    baseURL === 'http://127.0.0.1:3200' ? 'http://127.0.0.1:3100' : baseURL;
+  const second = await browser.newContext({
+    baseURL: friendOrigin,
+    serviceWorkers: 'block',
+  });
   const opponent = await second.newPage();
   const suffix = Date.now().toString(36);
   const white = `White_${suffix}`,
@@ -222,7 +229,8 @@ test('host chooses independent helpers and custom clocks; disabled player loads 
 }) => {
   test.setTimeout(90000);
   const otherContext = await browser.newContext({
-    baseURL,
+    baseURL:
+      baseURL === 'http://127.0.0.1:3200' ? 'http://127.0.0.1:3100' : baseURL,
     serviceWorkers: 'block',
   });
   const other = await otherContext.newPage();

@@ -1,3 +1,87 @@
+# 2026-11-27 — Redis sharing across API services
+
+Implemented the requested shared socket transport using pinned @socket.io/redis-adapter 8.3.0 and ioredis 6.1.0. Redis forwards game/lobby events and hashed-session-room disconnections between API processes; PostgreSQL remains authoritative. Raw session tokens/CSRF values are held in a local WeakMap rather than adapter-visible socket metadata. The real Redis URL is only in ignored server .env. Remote connections use verified TLS and explicit SNI; no browser credential or local engine/provider dependency was added.
+
+Changed: new community/redis.ts and configuration/recovery tests; hub/service/main integration; browser retry handling for temporary handshake errors; API/root manifests and npm lockfile; example/Compose/CI configuration; two-process E2E runner, test-only frontend proxy and playwright.redis.config.ts; existing multiplayer tests select separate socket origins in cluster mode; README/plan/decision/database/deployment/realtime operations and dependency notices.
+
+Actual results using installed Node 20.17.0/npm 10.8.2:
+
+| Command/check                              | Actual result                                                                                                                                                                                                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pinned npm install                         | Added 9 packages; audit clean. ioredis 6.1.0 supports Node >=20.                                                                                                                                                                                                     |
+| Supplied Redis TLS/PubSub probe            | Passed with explicit TLS servername and certificate verification. The endpoint initially rejected missing SNI; corrected without disabling verification.                                                                                                             |
+| npm test                                   | **108 passed, 23 files**, 201.35 seconds.                                                                                                                                                                                                                            |
+| Final focused Redis unit/integration rerun | **5 passed, 2 files**, 7.50 seconds. Includes real cross-node delivery, remote session-room disconnect, prefix isolation, subscriber outage and reconnect.                                                                                                           |
+| npm run typecheck; npm run lint            | Passed across workspaces, zero lint warnings.                                                                                                                                                                                                                        |
+| npm run build; final API rebuild           | Passed; final bundled API 184.9 KB. Raw socket authentication metadata hardening was covered by the following production browser run.                                                                                                                                |
+| npm run test:e2e:redis                     | **2 passed**, 2.8 minutes, using two actual API processes on 3001/3002 and frontend origins 3100/3200. Moves, private engine helpers, clocks, reconnect, rematches, remote logout and per-player helper restrictions passed across services; no automatic LLM calls. |
+| npm run format:check                       | Passed.                                                                                                                                                                                                                                                              |
+| npm audit --omit=dev                       | Zero vulnerabilities from the live registry.                                                                                                                                                                                                                         |
+| node scripts/license-notices.mjs           | Regenerated notices for 207 production packages; only the existing @tokenizer/token metadata-only notice remains.                                                                                                                                                    |
+| Built web/public/API credential scan       | Zero occurrences of either database/Redis URL or passwords.                                                                                                                                                                                                          |
+| Final PostgreSQL read after isolated tests | **2 accounts, 2 games, 6 commands** preserved. No application tables or unrelated Redis data were deleted/flushed.                                                                                                                                                   |
+
+The initial outage test caught a reconnect after middleware rejection; temporary failures now expose a bounded retryable flag and the client retries with capped delay. Redis readiness verifies real delivery, offline command queues are disabled, async adapter errors are observed, and configured Redis failures pause online writes/close local transports for PostgreSQL resync. No-Redis single-process mode and browser-only study/Stockfish remain supported. CI provisions separate Redis/PostgreSQL services; hosted CI itself was not run here.
+
+No Vercel deployment, Docker image run, full production browser-suite rerun, live provider billing or physical-device verification is claimed. Redis addresses cross-instance broadcasts/revocation; function-only hosting still needs compatible clock scheduling/deployment verification. The local development services are restored after the isolated tests. Manual check: log in on two clients against different API instances using the same Redis prefix, exchange moves/rematch, and log out from a different HTTP instance; the corresponding socket must disconnect.
+
+---
+
+# 2026-11-27 — PostgreSQL-only cleanup
+
+The user requested removal of all obsolete local database components after the completed PostgreSQL transfer. Removed the one-time importer, CLI and importer test, both npm migration commands, the former native driver/types and 33 unused installed packages, 18 old database/sidecar/owner files, migration scratch scripts/source backups, and empty data directories. Updated the plan, README, operations/decision docs and historical descriptions; current instructions describe PostgreSQL and provider backups. Regenerated dependency notices. No backend behavior or browser persistence code changed.
+
+Actual verification:
+
+- Dependency uninstall with npm in offline mode passed; the removed drivers are absent from the installed tree and lockfile. App-owned source/configuration/documentation scans found no obsolete technology references or database filenames.
+- PostgreSQL reads before deletion confirmed **2 accounts, 2 games and 6 commands**; cleanup never writes/deletes application records there. Browser IndexedDB was untouched.
+- **npm test: 103 passed in 21 files, 198.67 seconds.** One retired importer test was removed; existing persistence, budgets, independent-connection moves/rematches, clocks, HTTP/Socket.IO, reconnect and session security checks remain.
+- **npm run typecheck**, **npm run lint**, **npm run build** (web and API), and **npm run format:check** passed.
+- **npm audit --omit=dev** queried the live registry and reported zero vulnerabilities. Notices regenerated for 198 production packages; the existing metadata-only notice for @tokenizer/token remains.
+- Built web/public/API credential scan reported zero database URL/password occurrences.
+
+**Final browser check:** `npx --no-install playwright test --config playwright.production.config.ts e2e/auth.spec.ts` — **3 passed**, 30.7 seconds: real registration/login/logout/session restore, mobile/theme accessibility and API failure fallback. The local dev services were restored afterward. No cloud deployment or full production browser suite is claimed for this removal-only change.
+
+---
+
+# 2026-11-27 — PostgreSQL migration
+
+Requested scope: move backend persistence to the supplied PostgreSQL database. No cloud deployment or complete Vercel multiplayer redesign was requested. Core browser Stockfish, deterministic coaching and IndexedDB studies remain account-free and unchanged.
+
+Changed files:
+
+- API database adapter, app/config wiring and metrics: pinned pg client, verified TLS, bounded async pools, parameterized PostgreSQL SQL, BIGINT timestamps, safe integer conversion, sanitized failures and checked-out-client error handling.
+- Community and AI stores/services, HTTP controller and Socket.IO hub: async operations, shared advisory transaction guards, mutable game re-read under the lock, atomic spend/job reservations, notifications after commit, and non-overlapping clock polling. Session/player joins reduce remote command round trips.
+- Database fixtures, persistence/concurrency tests, API E2E runner, multiplayer waits and CI PostgreSQL service. Test cleanup explicitly lists exact randomly prefixed table names; it never drops application tables.
+- npm manifests/lockfile, Docker/Compose environment, example configuration, README, plan/decisions/operations docs, regenerated dependency notices/inventory and README license fallbacks for pg-types/pgpass. The real connection URL is only in ignored local .env.
+
+Actual commands/results (installed Node 20.17.0/npm 10.8.2):
+
+| Command                                                                              | Actual result                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| npm installs of pg@8.23.1 and @types/pg@8.23.1                                       | Passed, exact versions pinned; install audit reported zero vulnerabilities. No Node runtime/pnpm/Corepack download.                                                                           |
+| TLS connection probe                                                                 | Connected to PostgreSQL 18.3 with certificate verification. Role can create public tables but cannot create schemas; initialization uses public.                                              |
+| npx --no-install vitest run apps/api --reporter=verbose                              | 21 passed in 6 files, 220.09s, before the additional race test and final command-path optimization.                                                                                           |
+| npm test                                                                             | 104 passed in 22 files, 262.02s. This full run preceded the final command-query/connection-hardening changes; those are covered by the focused rerun below.                                   |
+| npx --no-install vitest run apps/api/src/community --reporter=verbose --maxWorkers=1 | Final code: 11 passed in 2 files, 347.64s, including independent-connection move/rematch races, clocks, restart, sessions, Origin/CSRF, actual HTTP/Socket.IO delivery, reconnect and logout. |
+| npm run typecheck                                                                    | Passed across all workspaces; final API build also rechecked TypeScript.                                                                                                                      |
+| npm run lint                                                                         | Passed, zero warnings, including final source/test changes.                                                                                                                                   |
+| npm run build; final npm run build --workspace=@chess-coach/api                      | Standalone web and bundled API passed; final API bundle 176.9 KB.                                                                                                                             |
+| npm run format:check                                                                 | Passed.                                                                                                                                                                                       |
+| npm audit --omit=dev                                                                 | Passed against the live registry, zero vulnerabilities.                                                                                                                                       |
+| node scripts/license-notices.mjs                                                     | 198 production packages; new pg-types/pgpass MIT texts included from installed READMEs. Existing @tokenizer/token metadata-only notice remains unchanged.                                     |
+| Credential scan of built static/prerendered web, public assets and API bundle        | Zero occurrences of the database URL/password. Values were never printed by the scan.                                                                                                         |
+
+Initial checks exposed CREATE SCHEMA permission denial and old local-database test timeouts. Public-table initialization, isolated test prefixes and remote-aware waits corrected those. Automatic approval review rejected a cleanup expression that appeared to use unprefixed names; it was changed to explicitly qualified, randomly prefixed exact table names and the safer test run was approved. No application table was deleted. A later overlapping DB/browser stress run produced lock/idle-transaction timeouts and unchecked client error events; checked-out clients now handle errors, idle transactions have a 60s ceiling, and statement/lock waits remain bounded. The final focused backend rerun passed without competing browser load. Initial browser runs had 3 auth passes and 2 multiplayer timing failures. After reducing session/game queries and allowing the existing bounded online network wait, the final production rerun passed all five checks.
+
+**Final browser command:** `npx --no-install playwright test --config playwright.production.config.ts e2e/multiplayer.spec.ts e2e/auth.spec.ts` — **5 passed**, 2.2 minutes. Includes actual registration/login/logout/session restore, dark/light/mobile accessibility, API failure fallback, two-browser moves/clocks/reconnect/rematches, helper permissions, disabled-player zero engine requests and zero automatic LLM calls. The complete production browser suite was not rerun for this backend-focused change.
+
+No hosted Vercel deployment, Docker image execution, hosted CI run, live LLM billing or physical Safari/iOS check is claimed. The API still uses one realtime process until shared Socket.IO delivery/revocation and function-compatible clock scheduling are implemented. Production PostgreSQL should use provider backups and a nearby API region. Recommended manual check: log in with an existing account, open a migrated friend game, then make moves/reconnect and confirm both boards/clocks agree; local Stockfish/studies should remain usable without the API.
+
+Final local smoke: `npm run dev:all` is running on web port 3000/API port 3001. `/play` returned 200, `/health` returned ok, the same-origin account session returned a valid guest state, and AI status remained disabled. A final PostgreSQL read confirmed 2 accounts, 2 games and 6 commands after test cleanup.
+
+---
+
 # Verification
 
 ## Restart from the original Stockfish position — 2026-11-27
@@ -94,7 +178,7 @@ Actual checks using installed Node.js/npm:
 - `npm test`: **84 passed**, 19 files, 7.46 s.
 - `npm run build`: passed standalone Next.js web (including `/login` and `/register`) and bundled NestJS API.
 - `npm run test:e2e -- e2e/auth.spec.ts e2e/multiplayer.spec.ts e2e/play.spec.ts e2e/ai-plans.spec.ts`: **10 passed**, 43.8 s, final development run.
-- `npm run test:e2e:production -- e2e/auth.spec.ts e2e/multiplayer.spec.ts e2e/play.spec.ts e2e/ai-plans.spec.ts`: **10 passed**, 37.2 s, against the compiled app and isolated SQLite test API.
+- `npm run test:e2e:production -- e2e/auth.spec.ts e2e/multiplayer.spec.ts e2e/play.spec.ts e2e/ai-plans.spec.ts`: **10 passed**, 37.2 s, against the compiled app and isolated local test API used at that stage.
 - `npm run format:check`: passed.
 
 Browser coverage includes real signup, matching-password validation with zero premature requests, password visibility, safe request shape, HttpOnly cookie, reload/session restoration, logout, incorrect-password error, successful keyboard login, mocked rate limiting, API-offline guest play, both themes and desktop/mobile accessibility/overflow. Existing two-browser friendship/invitation/move/reconnect/session-revocation flow passes with the new account routes. Arrow checks validate actual SVG markers, both colors, guided confirmation, settings persistence, off/error recovery and clearing on navigation/reset. Desktop dark login, light registration and mobile dark registration screenshots in `.cache/qa/auth-*.png` were visually inspected.
@@ -270,7 +354,7 @@ Manual checks: tap or drag pieces, promote using each piece choice, flip the boa
 - M3: real Stockfish 19.0.1 lite-single worker tested in Chromium on two positions; legal PV parsing, cache reuse, cancellation/stale selection and failed-load retry passed. 15 unit/integration tests and 6 E2E tests at that stage.
 - M4: parent/child comparison, White/Black mover perspective, mate policy and completed-search gating; 17 unit tests at that stage, production build passed.
 - M5: deterministic board/continuation evidence, rankings, levels and neutral fallback; 23 unit/integration tests and 8 E2E tests at that stage. Later fixtures cover equal recapture, stale comparison and PV horizon safety.
-- M6: strict optional AI boundary, independently regenerated evidence, durable SQLite budgets/cache/quota, signed session cookie, IP/session throttling, single-flight and safe failures; 30 unit/integration tests and 10 E2E tests at that stage. No live provider request was made.
+- M6: strict optional AI boundary, independently regenerated evidence, durable budgets/cache/quota in the local store used at that stage, signed session cookie, IP/session throttling, single-flight and safe failures; 30 unit/integration tests and 10 E2E tests at that stage. No live provider request was made.
 - M7: IndexedDB v2 migration, restore/settings, nested PGN and JSON/FEN interchange, keyboard controls and responsive tabs; 33 unit/integration tests and 12 E2E tests at that stage.
 
 All relevant installs, typechecks, lint and production builds were executed during these milestones. Some initial runs failed: missing workspace links until full install; unsupported React Flow prop; ESLint 10 peer mismatch; a fork fixture used an attacked king square. These were corrected and rerun. Current pins have no peer conflicts. No prior user application code existed to overwrite.
@@ -294,7 +378,7 @@ All relevant installs, typechecks, lint and production builds were executed duri
 
 ## Changed areas and manual acceptance
 
-Root workspace/lockfile/tooling and CI; Next pages/components/features/public assets; Nest health/AI/SQLite/metrics; six shared packages; unit and E2E suites; Docker/Compose and supporting scripts; README/environment example and decision/verification/operations documents. Original root `AGENTS.md`, `PROJECT_PLAN.md` and `START_WITH_CODEX.md` are preserved. Next generated `apps/web/AGENTS.md` with its installed-version instructions.
+Root workspace/lockfile/tooling and CI; Next pages/components/features/public assets; Nest health/AI/storage/metrics; six shared packages; unit and E2E suites; Docker/Compose and supporting scripts; README/environment example and decision/verification/operations documents. Original root `AGENTS.md`, `PROJECT_PLAN.md` and `START_WITH_CODEX.md` are preserved. Next generated `apps/web/AGENTS.md` with its installed-version instructions.
 
 Manual check: `pnpm dev`, open localhost:3000, play e4, Back then d4, select both branches, inspect Coach/Engine tabs, add a suggested line, reload, export/import a nested PGN, and click optional AI with no credentials. Local study should remain usable throughout.
 
@@ -312,7 +396,7 @@ Manual check: `pnpm dev`, open localhost:3000, play e4, Back then d4, select bot
 
 Current setup supersedes the earlier tooling instructions: **system Node v20.17.0 and npm 10.8.2**, without `.tools` in PATH. Use `npm install` then `npm start`, or `node scripts/dev.mjs` after dependency installation. The frontend starts independently; `npm run dev:api` is optional. Production uses `npm run build` then `npm run start:production`.
 
-Changed root/workspace manifests, npm lockfile/config, Node startup helper, Playwright launch commands, CI/Docker and documentation. Replaced the Node 24-only SQLite import with `better-sqlite3` and a typed database opener, retaining SQLite/WAL files and budget transactions. Removed the pnpm lockfile/workspace configuration. Updated the plan and agent instructions to reflect the explicit npm requirement.
+Changed root/workspace manifests, npm lockfile/config, Node startup helper, Playwright launch commands, CI/Docker and documentation. Replaced the earlier Node 24-only database integration with a compatible driver and typed opener, retaining data and budget transactions at that stage. Removed the pnpm lockfile/workspace configuration. Updated the plan and agent instructions to reflect the explicit npm requirement.
 
 Verification on system Node:
 
@@ -346,10 +430,10 @@ Actual checks, using system **Node 20.17.0 / npm 10.8.2** without Corepack/pnpm/
 | `npm install`                             | Passed; pinned Socket.IO/server and client 4.8.4, 599 installed package audit entries, zero vulnerabilities.                                              |
 | `npm run typecheck`                       | Passed in all eight workspace packages/apps.                                                                                                              |
 | `npm run lint`                            | Passed, zero warnings.                                                                                                                                    |
-| `npm test`                                | **44 passed**, 12 files. Includes real HTTP/Socket.IO and SQLite persistence tests.                                                                       |
+| `npm test`                                | **44 passed**, 12 files. Includes real HTTP/Socket.IO and local-store persistence tests at that stage.                                                    |
 | `npm run build`                           | Passed: Next standalone with `/play`, `/account`, `/friends`; bundled Nest API with Socket.IO externalized.                                               |
 | `npm run test:e2e`                        | **20 passed, 2 intentionally skipped** production-only offline cases; 25.8 s.                                                                             |
-| `npm run test:e2e:production`             | **22 passed**; 22.8 s; standalone web plus **bundled** API, isolated temporary SQLite, no provider.                                                       |
+| `npm run test:e2e:production`             | **22 passed**; 22.8 s; standalone web plus **bundled** API, the isolated temporary local store used at that stage, no provider.                           |
 | `npm run format:check`                    | Passed.                                                                                                                                                   |
 | `npm audit`                               | Zero vulnerabilities.                                                                                                                                     |
 | `node scripts/license-notices.mjs`        | 217 production dependency entries; existing tokenizer license-text packaging gap remains documented.                                                      |
@@ -359,7 +443,7 @@ Unit/integration cases cover credential/session hashing, invalid login, Origin/C
 
 Initial failures were corrected and rerun: sandboxed esbuild could not spawn (`EPERM`, approved test execution resolved it); Next's trailing-slash redirect interrupted Socket.IO upgrades (slash-free client/server path fixed it); select/alert test selectors needed explicit roles/scoping; session effect lint, JSX apostrophe escaping and formatting were corrected. No test failure remains in the final runs. Browser tests confirmed zero automatic AI explanation requests in new play flows. A production static-JS scan found none of the server-only key/session/database/hash marker names; Stockfish JS/WASM SHA-256 still matches the engine contract.
 
-Desktop practice and mobile account screenshots were inspected under ignored `.cache/qa/`; automated axe checks pass on those flows. Online games are assisted and untimed, on a single API process with persistent SQLite. Production E2E uses `NODE_ENV=test` for the API's local HTTP cookie transport; hosted TLS, production HTTPS cookies/reverse-proxy deployment, physical mobile browsers and public-load behavior were not exercised. No hosting deployment, live provider billing test or Docker image rebuild is claimed. Password recovery/change/deletion UI, clocks, ratings and matchmaking are outside this addition. Practice games last until page exit; online games persist on the API.
+Desktop practice and mobile account screenshots were inspected under ignored `.cache/qa/`; automated axe checks pass on those flows. Online games are assisted and untimed, on a single API process with the persistent local store used at that stage. Production E2E uses `NODE_ENV=test` for the API's local HTTP cookie transport; hosted TLS, production HTTPS cookies/reverse-proxy deployment, physical mobile browsers and public-load behavior were not exercised. No hosting deployment, live provider billing test or Docker image rebuild is claimed. Password recovery/change/deletion UI, clocks, ratings and matchmaking are outside this addition. Practice games last until page exit; online games persist on the API.
 
 Recommended manual check: run `npm run dev:all`, open `/play`, preview and cancel a move, confirm another and watch Stockfish respond; inspect weaknesses. In two browser profiles, register different users, send/accept a friendship, invite/accept a game, open it in both, confirm moves, disconnect/reconnect one profile and verify the board catches up. Test servers are stopped at handoff.
 

@@ -9,6 +9,7 @@ import { AiStore } from './ai/store';
 import { COMMUNITY_SERVICE, CommunityController } from './community/controller';
 import { CommunityService } from './community/service';
 import { CommunityStore } from './community/store';
+import { databaseOptions } from './database';
 
 @Controller()
 export class HealthController {
@@ -23,11 +24,12 @@ export class HealthController {
   providers: [
     {
       provide: COMMUNITY_SERVICE,
-      useFactory: () => {
+      useFactory: async () => {
         try {
           return new CommunityService(
-            new CommunityStore(
-              process.env.COMMUNITY_DATABASE ?? 'data/community.sqlite',
+            await CommunityStore.open(
+              process.env.DATABASE_URL ?? '',
+              databaseOptions(),
             ),
           );
         } catch {
@@ -37,14 +39,13 @@ export class HealthController {
     },
     {
       provide: AI_SERVICE,
-      useFactory: () => {
+      useFactory: async () => {
         const config = aiConfig();
-        let store: AiStore;
+        let store: AiStore | null = null;
         try {
-          store = new AiStore(config.database);
+          store = await AiStore.open(config.database, databaseOptions());
         } catch {
           config.enabled = false;
-          store = new AiStore(':memory:');
         }
         return new AiService(
           config,

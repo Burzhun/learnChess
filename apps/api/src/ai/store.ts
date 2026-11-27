@@ -1,13 +1,8 @@
-import { openDatabase, type DatabaseConnection } from '../database';
 import {
-  mkdirSync,
-  openSync,
-  closeSync,
-  readFileSync,
-  writeSync,
-  unlinkSync,
-} from 'node:fs';
-import { dirname } from 'node:path';
+  openDatabase,
+  type DatabaseConnection,
+  type DatabaseOptions,
+} from '../database';
 import { HttpException } from '@nestjs/common';
 import {
   aiExplanationSchema,
@@ -16,185 +11,159 @@ import {
 import { type AiConfig } from './config';
 
 export class AiStore {
-  readonly db: DatabaseConnection;
-  private lock: number | undefined;
-  private lockPath: string | undefined;
-  constructor(path: string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-    if (path !== ':memory:') {
-      this.lockPath = `${path}.owner`;
-      try {
-        this.lock = openSync(this.lockPath, 'wx');
-      } catch {
-        const owner = Number(readFileSync(this.lockPath, 'utf8'));
-        if (!Number.isInteger(owner) || owner <= 0)
-          throw new Error('AI storage owner cannot be verified');
-        let alive = true;
-        try {
-          process.kill(owner, 0);
-        } catch (error) {
-          if (
-            error &&
-            typeof error === 'object' &&
-            'code' in error &&
-            error.code === 'ESRCH'
-          )
-            alive = false;
-        }
-        if (alive)
-          throw new Error(
-            'This SQLite deployment supports one API process only',
-          );
-        unlinkSync(this.lockPath);
-        this.lock = openSync(this.lockPath, 'wx');
-      }
-      writeSync(this.lock, String(process.pid));
+  private constructor(readonly db: DatabaseConnection) {}
+  static async open(
+    url: string,
+    options: DatabaseOptions = {},
+  ): Promise<AiStore> {
+    const db = await openDatabase(url, options);
+    try {
+      await db.transaction('ai', async () => {
+        await db.exec(`
+          CREATE TABLE IF NOT EXISTS explanation_cache (key TEXT PRIMARY KEY, json TEXT NOT NULL, created BIGINT NOT NULL);
+          CREATE TABLE IF NOT EXISTS anonymous_quota (session TEXT, day TEXT, count BIGINT NOT NULL, PRIMARY KEY(session,day));
+          CREATE TABLE IF NOT EXISTS ip_limits (ip TEXT, minute TEXT, count BIGINT NOT NULL, PRIMARY KEY(ip,minute));
+          CREATE TABLE IF NOT EXISTS provider_usage (day TEXT PRIMARY KEY, calls BIGINT NOT NULL, reserved BIGINT NOT NULL, input BIGINT NOT NULL DEFAULT 0, output BIGINT NOT NULL DEFAULT 0, reasoning BIGINT NOT NULL DEFAULT 0, actual BIGINT NOT NULL DEFAULT 0, errors BIGINT NOT NULL DEFAULT 0, cache_hits BIGINT NOT NULL DEFAULT 0, rejections BIGINT NOT NULL DEFAULT 0, latency BIGINT NOT NULL DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS inflight_jobs (key TEXT PRIMARY KEY, session TEXT UNIQUE NOT NULL, started BIGINT NOT NULL);
+          CREATE TABLE IF NOT EXISTS provider_events (id BIGSERIAL PRIMARY KEY, key TEXT, day TEXT, model TEXT, started BIGINT, latency BIGINT, status TEXT);
+        `);
+        await db
+          .prepare('DELETE FROM inflight_jobs WHERE started < $1')
+          .run(Date.now() - 60000);
+        await db
+          .prepare('DELETE FROM ip_limits WHERE minute < $1')
+          .run(new Date(Date.now() - 86400000).toISOString().slice(0, 16));
+        await db
+          .prepare('DELETE FROM anonymous_quota WHERE day < $1')
+          .run(new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10));
+        await db
+          .prepare('DELETE FROM explanation_cache WHERE created < $1')
+          .run(Date.now() - 30 * 86400000);
+      });
+      return new AiStore(db);
+    } catch (error) {
+      await db.close();
+      throw error;
     }
-    this.db = openDatabase(path);
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
-    this.db
-      .exec(`CREATE TABLE IF NOT EXISTS explanation_cache (key TEXT PRIMARY KEY, json TEXT NOT NULL, created INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS anonymous_quota (session TEXT, day TEXT, count INTEGER NOT NULL, PRIMARY KEY(session,day));
-      CREATE TABLE IF NOT EXISTS ip_limits (ip TEXT, minute TEXT, count INTEGER NOT NULL, PRIMARY KEY(ip,minute));
-      CREATE TABLE IF NOT EXISTS provider_usage (day TEXT PRIMARY KEY, calls INTEGER NOT NULL, reserved INTEGER NOT NULL, input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0, reasoning INTEGER NOT NULL DEFAULT 0, actual INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, cache_hits INTEGER NOT NULL DEFAULT 0, rejections INTEGER NOT NULL DEFAULT 0, latency INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS inflight_jobs (key TEXT PRIMARY KEY, session TEXT UNIQUE NOT NULL, started INTEGER NOT NULL);`);
-    this.db.exec(
-      'CREATE TABLE IF NOT EXISTS provider_events (id INTEGER PRIMARY KEY, key TEXT, day TEXT, model TEXT, started INTEGER, latency INTEGER, status TEXT);',
-    );
-    // Old job locks are safe to remove on restart; spend reservations remain charged.
-    this.db.prepare('DELETE FROM inflight_jobs').run();
-    this.db
-      .prepare('DELETE FROM ip_limits WHERE minute < ?')
-      .run(new Date(Date.now() - 86400000).toISOString().slice(0, 16));
-    this.db
-      .prepare('DELETE FROM anonymous_quota WHERE day < ?')
-      .run(new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10));
-    this.db
-      .prepare('DELETE FROM explanation_cache WHERE created < ?')
-      .run(Date.now() - 30 * 86400000);
   }
-  cache(key: string): AiExplanation | undefined {
-    const row = this.db
-      .prepare(
-        'SELECT json FROM explanation_cache WHERE key = ? AND created > ?',
-      )
+  async cache(key: string): Promise<AiExplanation | undefined> {
+    const row = await this.db
+      .prepare('SELECT json FROM explanation_cache WHERE key=$1 AND created>$2')
       .get(key, Date.now() - 30 * 86400000);
     if (!row) return;
     try {
       return aiExplanationSchema.parse(JSON.parse(String(row.json)));
     } catch {
-      this.db.prepare('DELETE FROM explanation_cache WHERE key = ?').run(key);
+      await this.db
+        .prepare('DELETE FROM explanation_cache WHERE key=$1')
+        .run(key);
       return;
     }
   }
-  throttle(ip: string, now = new Date(), max = 30): void {
-    const minute = now.toISOString().slice(0, 16);
-    const row = this.db
+  async throttle(ip: string, now = new Date(), max = 30): Promise<void> {
+    const row = await this.db
       .prepare(
-        'INSERT INTO ip_limits(ip,minute,count) VALUES(?,?,1) ON CONFLICT(ip,minute) DO UPDATE SET count=count+1 RETURNING count',
+        'INSERT INTO ip_limits VALUES($1,$2,1) ON CONFLICT(ip,minute) DO UPDATE SET count=ip_limits.count+1 RETURNING count',
       )
-      .get(ip, minute);
+      .get(ip, now.toISOString().slice(0, 16));
     if (Number(row?.count) > max) {
-      this.recordRejection(now.toISOString().slice(0, 10));
+      await this.recordRejection(now.toISOString().slice(0, 10));
       throw new HttpException(
         'Too many requests. Local coaching remains available.',
         429,
       );
     }
   }
-  recordRejection(day: string): void {
-    this.db
+  async recordRejection(day: string): Promise<void> {
+    await this.db
       .prepare(
-        'INSERT INTO provider_usage(day,calls,reserved,rejections) VALUES(?,0,0,1) ON CONFLICT(day) DO UPDATE SET rejections=rejections+1',
+        'INSERT INTO provider_usage(day,calls,reserved,rejections) VALUES($1,0,0,1) ON CONFLICT(day) DO UPDATE SET rejections=provider_usage.rejections+1',
       )
       .run(day);
   }
-  remaining(session: string, day: string, config: AiConfig): number {
-    return Math.max(
-      0,
-      config.sessionLimit -
-        Number(
-          this.db
-            .prepare(
-              'SELECT count FROM anonymous_quota WHERE session=? AND day=?',
-            )
-            .get(session, day)?.count ?? 0,
-        ),
-    );
+  async remaining(
+    session: string,
+    day: string,
+    config: AiConfig,
+  ): Promise<number> {
+    const row = await this.db
+      .prepare('SELECT count FROM anonymous_quota WHERE session=$1 AND day=$2')
+      .get(session, day);
+    return Math.max(0, config.sessionLimit - Number(row?.count ?? 0));
   }
-  globalAvailable(day: string, config: AiConfig, reservation = 1): boolean {
-    const daily = Number(
-      this.db
-        .prepare('SELECT reserved FROM provider_usage WHERE day=?')
-        .get(day)?.reserved ?? 0,
-    );
-    const monthly = Number(
-      this.db
-        .prepare(
-          'SELECT SUM(reserved) AS total FROM provider_usage WHERE day LIKE ?',
-        )
-        .get(`${day.slice(0, 7)}%`)?.total ?? 0,
-    );
+  async globalAvailable(
+    day: string,
+    config: AiConfig,
+    reservation = 1,
+  ): Promise<boolean> {
+    const daily = await this.db
+      .prepare('SELECT reserved FROM provider_usage WHERE day=$1')
+      .get(day);
+    const monthly = await this.db
+      .prepare(
+        'SELECT SUM(reserved) AS total FROM provider_usage WHERE day LIKE $1',
+      )
+      .get(`${day.slice(0, 7)}%`);
     return (
-      daily + reservation <= config.dailyMicros &&
-      monthly + reservation <= config.monthlyMicros
+      Number(daily?.reserved ?? 0) + reservation <= config.dailyMicros &&
+      Number(monthly?.total ?? 0) + reservation <= config.monthlyMicros
     );
   }
-  reserve(
+  async reserve(
     key: string,
     session: string,
     day: string,
     reservation: number,
     config: AiConfig,
-  ): void {
-    this.db.exec('BEGIN IMMEDIATE');
+  ): Promise<void> {
     try {
-      if (!this.remaining(session, day, config))
-        throw new HttpException(
-          'Daily AI allowance exhausted. Local coaching remains available.',
-          429,
-        );
-      if (!this.globalAvailable(day, config, reservation))
-        throw new HttpException(
-          'AI budget exhausted. Local coaching remains available.',
-          503,
-        );
-      if (
-        Number(
-          this.db.prepare('SELECT COUNT(*) AS total FROM inflight_jobs').get()
-            ?.total,
-        ) >= config.maxConcurrent ||
-        this.db
-          .prepare('SELECT key FROM inflight_jobs WHERE session=?')
-          .get(session)
-      )
-        throw new HttpException('AI busy. Try again later.', 429);
-      this.db
-        .prepare('INSERT INTO inflight_jobs VALUES(?,?,?)')
-        .run(key, session, Date.now());
-      this.db
-        .prepare(
-          'INSERT INTO provider_events(key,day,model,started,status) VALUES(?,?,?,?,?)',
-        )
-        .run(key, day, config.model, Date.now(), 'reserved');
-      this.db
-        .prepare(
-          'INSERT INTO anonymous_quota VALUES(?,?,1) ON CONFLICT(session,day) DO UPDATE SET count=count+1',
-        )
-        .run(session, day);
-      this.db
-        .prepare(
-          'INSERT INTO provider_usage(day,calls,reserved) VALUES(?,1,?) ON CONFLICT(day) DO UPDATE SET calls=calls+1,reserved=reserved+excluded.reserved',
-        )
-        .run(day, reservation);
-      this.db.exec('COMMIT');
+      await this.db.transaction('ai', async () => {
+        await this.db
+          .prepare('DELETE FROM inflight_jobs WHERE started < $1')
+          .run(Date.now() - 60000);
+        if (!(await this.remaining(session, day, config)))
+          throw new HttpException(
+            'Daily AI allowance exhausted. Local coaching remains available.',
+            429,
+          );
+        if (!(await this.globalAvailable(day, config, reservation)))
+          throw new HttpException(
+            'AI budget exhausted. Local coaching remains available.',
+            503,
+          );
+        const jobs = await this.db
+          .prepare('SELECT COUNT(*) AS total FROM inflight_jobs')
+          .get();
+        const duplicate = await this.db
+          .prepare('SELECT key FROM inflight_jobs WHERE session=$1 OR key=$2')
+          .get(session, key);
+        if (Number(jobs?.total) >= config.maxConcurrent || duplicate)
+          throw new HttpException('AI busy. Try again later.', 429);
+        await this.db
+          .prepare('INSERT INTO inflight_jobs VALUES($1,$2,$3)')
+          .run(key, session, Date.now());
+        await this.db
+          .prepare(
+            'INSERT INTO provider_events(key,day,model,started,status) VALUES($1,$2,$3,$4,$5)',
+          )
+          .run(key, day, config.model, Date.now(), 'reserved');
+        await this.db
+          .prepare(
+            'INSERT INTO anonymous_quota VALUES($1,$2,1) ON CONFLICT(session,day) DO UPDATE SET count=anonymous_quota.count+1',
+          )
+          .run(session, day);
+        await this.db
+          .prepare(
+            'INSERT INTO provider_usage(day,calls,reserved) VALUES($1,1,$2) ON CONFLICT(day) DO UPDATE SET calls=provider_usage.calls+1,reserved=provider_usage.reserved+excluded.reserved',
+          )
+          .run(day, reservation);
+      });
     } catch (error) {
-      this.db.exec('ROLLBACK');
-      this.recordRejection(day);
+      await this.recordRejection(day);
       throw error;
     }
   }
-  finish(
+  async finish(
     key: string,
     day: string,
     result?: {
@@ -205,16 +174,17 @@ export class AiStore {
       actual: number;
       latency: number;
     },
-  ): void {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+  ): Promise<void> {
+    await this.db.transaction('ai', async () => {
       if (result) {
-        this.db
-          .prepare('INSERT OR REPLACE INTO explanation_cache VALUES(?,?,?)')
-          .run(key, JSON.stringify(result.explanation), Date.now());
-        this.db
+        await this.db
           .prepare(
-            'UPDATE provider_usage SET input=input+?, output=output+?, reasoning=reasoning+?, actual=actual+?, latency=latency+? WHERE day=?',
+            'INSERT INTO explanation_cache VALUES($1,$2,$3) ON CONFLICT(key) DO UPDATE SET json=excluded.json,created=excluded.created',
+          )
+          .run(key, JSON.stringify(result.explanation), Date.now());
+        await this.db
+          .prepare(
+            'UPDATE provider_usage SET input=input+$1,output=output+$2,reasoning=reasoning+$3,actual=actual+$4,latency=latency+$5 WHERE day=$6',
           )
           .run(
             result.input,
@@ -225,27 +195,18 @@ export class AiStore {
             day,
           );
       } else
-        this.db
-          .prepare('UPDATE provider_usage SET errors=errors+1 WHERE day=?')
+        await this.db
+          .prepare('UPDATE provider_usage SET errors=errors+1 WHERE day=$1')
           .run(day);
-      this.db.prepare('DELETE FROM inflight_jobs WHERE key=?').run(key);
-      this.db
+      await this.db.prepare('DELETE FROM inflight_jobs WHERE key=$1').run(key);
+      await this.db
         .prepare(
-          'UPDATE provider_events SET status=?,latency=? WHERE key=? AND status=?',
+          'UPDATE provider_events SET status=$1,latency=$2 WHERE key=$3 AND status=$4',
         )
         .run(result ? 'ok' : 'error', result?.latency ?? 0, key, 'reserved');
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
-  close(): void {
-    this.db.close();
-    if (this.lock !== undefined) {
-      closeSync(this.lock);
-      if (this.lockPath) unlinkSync(this.lockPath);
-      this.lock = undefined;
-    }
+  async close(): Promise<void> {
+    await this.db.close();
   }
 }

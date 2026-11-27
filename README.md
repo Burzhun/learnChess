@@ -15,7 +15,7 @@ npm start
 
 Open http://localhost:3000 and choose **Start analyzing — free**. No `.env` file is needed. `npm start` runs the chess app with your current Node installation. `npm run dev` does the same; after installing dependencies you can also run `node scripts/dev.mjs` directly.
 
-For registration, friends and multiplayer, run both services together:
+For registration, friends and multiplayer, set the server-only `DATABASE_URL` in root `.env` to a PostgreSQL connection string, then run both services together. TLS certificate verification is enabled by default (`DATABASE_SSL=require`); only local PostgreSQL normally uses `DATABASE_SSL=disable`. The default schema is `public`; a separate existing schema can be selected with `DATABASE_SCHEMA`. Never commit `.env` or put the URL in `NEXT_PUBLIC_*`.
 
 ```sh
 npm run dev:all
@@ -67,7 +67,9 @@ Studies/settings persist in IndexedDB. Import FEN, PGN with nested variations, o
 
 Only **Explain in more detail** can request generation. Copy `.env.example` to `.env` and configure the API only when needed. The default is disabled. A server-only key, model, current prices, a strong session secret and persistent storage are all necessary before enabling it. Never put credentials in `NEXT_PUBLIC_*` variables.
 
-SQLite cache, signed anonymous sessions, request limits and durable daily/monthly reservations protect usage. This deployment supports one API process. Errors, limits and absent providers keep local explanations visible. See [AI operations](docs/ai.md).
+PostgreSQL cache, signed anonymous sessions, request limits and durable daily/monthly reservations protect usage. Multiple API processes share Socket.IO events and session disconnections when configured with the same server-only `REDIS_URL` and channel prefix. Without Redis, run one API process. Errors, limits and absent providers keep local explanations visible. See [AI operations](docs/ai.md).
+
+For multiple API instances, configure the same private `REDIS_URL` on each; the supplied managed endpoint uses `rediss` with certificate verification and explicit TLS servername. Redis distributes game/lobby events and session disconnections; PostgreSQL retains game histories, sessions and limits. Redis outages pause online commands and reconnect clients for a fresh state. See [realtime operations](docs/realtime.md).
 
 ## Checks and production
 
@@ -80,23 +82,26 @@ npm run build
 npx --no-install playwright install chromium
 npm run test:e2e
 npm run test:e2e:production
+npm run test:e2e:redis
 npm run format:check
 npm audit
 ```
 
-After `npm run build`, use `npm run start:production` for the standalone frontend, and `npm run start --workspace=@chess-coach/api` for the optional bundled API. Keep `NODE_ENV=production` and appropriate runtime environment variables on your host. See [deployment](docs/deployment.md) for optional Docker Compose, persistent volumes and outstanding launch checks.
+Database integration tests use `TEST_DATABASE_URL` (or local `DATABASE_URL`) and create/remove only randomly prefixed test tables. Without either URL, those tests are explicitly skipped; E2E requires a configured database. CI provisions its own PostgreSQL service.
+
+After `npm run build`, use `npm run start:production` for the standalone frontend, and `npm run start --workspace=@chess-coach/api` for the optional bundled API. Keep `NODE_ENV=production` and appropriate runtime environment variables on your host. See [deployment](docs/deployment.md) for optional Docker Compose, PostgreSQL configuration and outstanding launch checks.
 
 ## Packages
 
-| Path                          | Responsibility                                                                          |
-| ----------------------------- | --------------------------------------------------------------------------------------- |
-| `apps/web`                    | Next.js, React, Tailwind/shadcn-style components, board, React Flow, Zustand, IndexedDB |
-| `apps/api`                    | Optional NestJS provider proxy, SQLite cache/quotas/budgets, health and local metrics   |
-| `packages/contracts`          | Validated health, AI and preferences contracts                                          |
-| `packages/chess-core`         | chess.js legality, full FEN, SAN/UCI conversion and history replay                      |
-| `packages/study-tree`         | Branch/reuse/select, invariant validation and PGN/JSON interchange                      |
-| `packages/stockfish-client`   | Browser worker lifecycle, UCI parsing, legal PVs and White-centric scores               |
-| `packages/chess-analysis`     | Mover-relative comparison and pure board/continuation evidence                          |
-| `packages/chess-explanations` | Ranked, reproducible local coaching templates and uncertainty fallback                  |
+| Path                          | Responsibility                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `apps/web`                    | Next.js, React, Tailwind/shadcn-style components, board, React Flow, Zustand, IndexedDB   |
+| `apps/api`                    | Optional NestJS provider proxy, PostgreSQL cache/quotas/budgets, health and local metrics |
+| `packages/contracts`          | Validated health, AI and preferences contracts                                            |
+| `packages/chess-core`         | chess.js legality, full FEN, SAN/UCI conversion and history replay                        |
+| `packages/study-tree`         | Branch/reuse/select, invariant validation and PGN/JSON interchange                        |
+| `packages/stockfish-client`   | Browser worker lifecycle, UCI parsing, legal PVs and White-centric scores                 |
+| `packages/chess-analysis`     | Mover-relative comparison and pure board/continuation evidence                            |
+| `packages/chess-explanations` | Ranked, reproducible local coaching templates and uncertainty fallback                    |
 
 Stockfish 19.0.1 lite-single assets, GPLv3 text and corresponding source/network are served under `/engine`. Read [engine details](docs/engine.md), [decisions](docs/decisions.md), and `/privacy`. Dependency notices are served at `/THIRD_PARTY_NOTICES.txt`. The specification and agent instructions now document npm workspaces.

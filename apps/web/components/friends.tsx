@@ -138,10 +138,14 @@ function ConnectedFriends({ session }: { session: CommunitySession }) {
       reconnectionDelayMax: 5000,
     });
     socket.current = connection;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retries = 0;
     const load = () => {
       void refresh();
     };
     connection.on('connect', () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retries = 0;
       setConnected(true);
       setError('');
       load();
@@ -151,12 +155,26 @@ function ConnectedFriends({ session }: { session: CommunitySession }) {
       setConnected(false);
       setSynced(false);
     });
-    connection.on('connect_error', () => {
+    connection.on('connect_error', (error) => {
       setError(
         'Online connection unavailable. Check the API service or log in again.',
       );
       setConnected(false);
       setSynced(false);
+      const data: unknown = error.data;
+      if (
+        data &&
+        typeof data === 'object' &&
+        'retryable' in data &&
+        data.retryable === true &&
+        !connection.active
+      ) {
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = setTimeout(
+          () => connection.connect(),
+          Math.min(500 * 2 ** Math.min(retries++, 4), 5000),
+        );
+      }
     });
     connection.on('lobby:changed', load);
     connection.on('game:state', (input: unknown) => {
@@ -170,6 +188,7 @@ function ConnectedFriends({ session }: { session: CommunitySession }) {
     connection.connect();
     load();
     return () => {
+      if (retryTimer) clearTimeout(retryTimer);
       connection.removeAllListeners();
       connection.disconnect();
       socket.current = null;

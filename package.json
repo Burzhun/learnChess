@@ -24,7 +24,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:production": "playwright test --config playwright.production.config.ts"
+    "test:e2e:production": "playwright test --config playwright.production.config.ts",
+    "test:e2e:redis": "playwright test --config playwright.redis.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.0",

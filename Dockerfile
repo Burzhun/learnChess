@@ -22,7 +22,6 @@ COPY --from=build --chown=node:node /app/node_modules /app/node_modules
 COPY --from=build --chown=node:node /app/apps/api/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/apps/api/package.json ./package.json
 COPY --from=build --chown=node:node /app/apps/api/dist ./dist
-RUN mkdir -p data && chown node:node data
 USER node
 EXPOSE 3001
 CMD ["node", "dist/main.js"]

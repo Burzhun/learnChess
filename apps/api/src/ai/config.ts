@@ -40,7 +40,7 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     model,
     url,
     secret,
-    database: env.AI_DATABASE ?? 'data/ai.sqlite',
+    database: env.DATABASE_URL ?? '',
     inputRate,
     outputRate,
     sessionLimit: Math.floor(number('AI_SESSION_DAILY_LIMIT', 10, 100)),
