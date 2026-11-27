@@ -208,7 +208,7 @@ export function Account({ mode = 'login' }: { mode?: 'login' | 'register' }) {
                     name="password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={10}
+                    minLength={6}
                     maxLength={128}
                     autoComplete={
                       register ? 'new-password' : 'current-password'
@@ -222,7 +222,7 @@ export function Account({ mode = 'login' }: { mode?: 'login' | 'register' }) {
                   />
                   {register && (
                     <p id={`${id}-password-help`} className="auth-hint">
-                      Use 10–128 characters.
+                      Use 6–128 characters.
                     </p>
                   )}
                 </div>
@@ -235,7 +235,7 @@ export function Account({ mode = 'login' }: { mode?: 'login' | 'register' }) {
                       name="confirmPassword"
                       type={showPassword ? 'text' : 'password'}
                       required
-                      minLength={10}
+                      minLength={6}
                       maxLength={128}
                       autoComplete="new-password"
                       placeholder="Enter your password again"

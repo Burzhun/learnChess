@@ -8,7 +8,7 @@ export type PublicUser = z.infer<typeof publicUserSchema>;
 export const credentialsSchema = z
   .object({
     username: z.string().regex(/^[A-Za-z0-9_]{3,24}$/),
-    password: z.string().min(10).max(128),
+    password: z.string().min(6).max(128),
   })
   .strict();
 export const sessionSchema = z
