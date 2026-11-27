@@ -1,3 +1,21 @@
+# 2026-11-27 — Vercel API workspace-module packaging
+
+The API's FUNCTION_INVOCATION_FAILED runtime log reported ERR_MODULE_NOT_FOUND under /var/task/node_modules/@chess-coach/.... Added apps/api/vercel.json to build with the installed npm toolchain and select the existing compiled dist/main.js bundle via Output Directory dist. Updated deployment/decision notes with Root Directory apps/api, outside-root build-source access, dashboard overrides, private API environment settings and hosted smoke checks. No dependencies or application logic changed; no install was needed locally.
+
+Actual verification with local Node 20.17.0/npm 10.8.2:
+
+- `npm run build --workspace=@chess-coach/api`: passed; 184.9 kB compiled bundle, with no @chess-coach runtime references.
+- `node .cache/verify-api-deployment.mjs`: passed with exit 0. Copied the compiled bundle into a fresh OS temporary runtime outside the repository, linked only installed third-party dependencies and omitted all internal workspace packages. With account storage/Redis/AI deliberately unconfigured, /health returned 200 with the expected contract and /api/community/session returned the normal 503 rather than a function crash. The verification script's initial Windows signal-exit cleanup was corrected before the successful run; temporary test code is ignored.
+- `npm run typecheck`: all workspaces passed.
+- `npm run lint`: passed with zero warnings.
+- `npx --no-install vitest run apps/web/config/api-origin.test.ts`: 3 tests passed.
+- `npm run test:e2e:production -- e2e/auth.spec.ts`: 3 production Chromium tests passed in 30.3s with the new API bundle and isolated PostgreSQL tables, covering registration, session restoration, login/logout, authentication failures and theme/mobile accessibility. Playwright printed only its existing NO_COLOR/FORCE_COLOR warning.
+- Built-artifact credential scan: zero leaks.
+
+No Vercel CLI build, deployment, full unit/browser suite or hosted CI was run. The isolated runtime proves the compiled API can start without workspace package links; the live deployment must still be rebuilt using the checked-in configuration. Manual check: deploy the API with the documented settings, verify /health returns 200 and the session endpoint returns JSON, then log in through the frontend. Socket/clock scheduling and Vercel function lifetimes remain separate hosted verification work.
+
+---
+
 # 2026-11-27 — API origin redirect-loop fix
 
 The reported frontend session request returned a 308 with Location pointing to itself. Read-only requests confirmed the same redirect from the API URL with a doubled path slash; the normal API URL returned a separate 500. The supplied frontend API_ORIGIN ended in `/`.

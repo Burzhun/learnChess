@@ -1,6 +1,6 @@
 # Deployment and launch gate
 
-The repository has a Next.js standalone web image and a separate NestJS API image in `Dockerfile`. `compose.yaml` connects them, keeps the API off public ports, uses an external PostgreSQL database and starts with AI disabled. A public hosting target has not yet been supplied; no deployment is claimed.
+The repository has a Next.js standalone web image and a separate NestJS API image in `Dockerfile`. `compose.yaml` connects them, keeps the API off public ports, uses an external PostgreSQL database and starts with AI disabled. The user also has separate frontend/API projects on Vercel; local verification does not claim a successful hosted deployment.
 
 ```sh
 docker compose config --quiet
@@ -14,6 +14,8 @@ The API also serves optional registration, friends and assisted games. Set serve
 PostgreSQL provides durable storage and Redis now shares socket broadcasts/session revocation. This does **not** claim a verified Vercel deployment: the clock poller is still an in-process timer, so function-only hosting needs a scheduler compatible with function lifetimes and production deployment testing. Redis connection settings and two-process verification are documented in [realtime operations](realtime.md).
 
 On Vercel, set `API_ORIGIN` on the **frontend project**, for example `https://your-api.vercel.app`, and redeploy it after any change. Use the API origin without an `/api` suffix. Whitespace/trailing slashes are normalized before building all community, AI and Socket.IO rewrites. Malformed origins, embedded credentials, paths, query strings and fragments fail the build with a sanitized message. Browser requests intentionally retain the frontend URL; the server forwards them. A trailing slash previously produced `//api/...` and a 308 back to the same frontend path. For the reported deployment, use `https://learn-chess-server.vercel.app` and redeploy the frontend. If the normal API URL itself returns 500, inspect the API project's runtime logs; that failure is separate from URL normalization.
+
+For the separate **API Vercel project**, set Root Directory to `apps/api` and enable **Include source files outside of the Root Directory in the Build Step** so npm workspaces can resolve the shared packages during the build. The checked-in `apps/api/vercel.json` sets the NestJS preset, runs `cd ../.. && npm ci`, builds with `npm run build`, and sets Output Directory to `dist`. Remove conflicting dashboard overrides. Vercel's NestJS builder selects the compiled `dist/main.js` from this directory instead of compiling `src/main.ts` again. The existing esbuild step embeds the internal `@chess-coach/*` packages, avoiding runtime dependence on workspace symlinks or TypeScript source exports. A runtime `ERR_MODULE_NOT_FOUND` under `/var/task/node_modules/@chess-coach/...` indicates that the function is still loading unbundled workspace imports: check the root/output settings and redeploy after applying this configuration. Set the private database/Redis settings and the exact public frontend `WEB_ORIGINS` on the API project; never copy these credentials into frontend variables. Verify `/health` and `/api/community/session` after deployment. This packaging fix does not verify production socket or clock scheduling behavior.
 
 Production smoke checks before opening access:
 

@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-11-27 — Deploy the compiled API bundle on Vercel
+
+After the proxy redirect was corrected, Vercel runtime logs reported ERR_MODULE_NOT_FOUND under /var/task/node_modules/@chess-coach/.... Internal workspace packages export TypeScript source; deploying the unbundled entrypoint leaves the function dependent on workspace links. Keep the existing esbuild bundle and configure the separate API project with Root Directory apps/api and Output Directory dist. Vercel's [NestJS builder entrypoint implementation](https://github.com/vercel/vercel/blob/main/packages/build-utils/src/generate-node-builder-functions.ts) prioritizes an explicitly configured output directory after building. Add apps/api/vercel.json with the NestJS preset and npm install/build commands, and enable outside-root build sources in the dashboard. An isolated compiled-runtime smoke test excludes internal workspace packages and verifies health/startup. No API logic, dependencies, database records, credentials or frontend behavior changed; deployment/socket/clock operation still requires hosted verification.
+
 ## 2026-11-27 — Normalize API proxy origins
 
 A frontend Vercel deployment used an API origin ending in `/`. Concatenating proxy paths produced `//api/...`; the API host returned a 308 to the normal path, which the frontend rewrote into the same malformed destination. Normalize whitespace and root slashes with URL.origin before building community, AI and Socket.IO rewrites. Accept only HTTP(S) origins without credentials, paths, queries or fragments; never include the configured value in validation errors. Preserve relative browser requests and same-origin account cookies. Changing API_ORIGIN requires rebuilding/redeploying the frontend. The API host's independently observed 500 requires runtime logs and is not fixed by this change.
