@@ -51,7 +51,8 @@ test('register validates confirmation, creates a real account, restores the sess
   await page
     .getByRole('button', { name: 'Create account', exact: true })
     .click();
-  await expect(page).toHaveURL(/\/account$/);
+  // Allow the API's 10-second deadline plus navigation when using remote storage.
+  await expect(page).toHaveURL(/\/account$/, { timeout: 12000 });
   await expect(
     page.getByRole('heading', { name: `Signed in as ${username}` }),
   ).toBeVisible();

@@ -22,7 +22,10 @@ const hub = new CommunityHub(app.getHttpServer(), community, {
 });
 community.closeConnections = () => hub.close();
 await hub.initialize();
-await app.listen(
+await app.init();
+// Vercel captures listen() during import and binds the server afterward. Awaiting
+// Nest's listen promise here would prevent that import from ever completing.
+void app.listen(
   Number(process.env.PORT ?? 3001),
   process.env.API_HOST ?? '127.0.0.1',
 );

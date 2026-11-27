@@ -1,3 +1,25 @@
+# 2026-11-27 — API startup deadlock under Vercel listen interception
+
+Read-only deployment probes found that the frontend homepage, /play and /login returned 200 and rendered in fresh Chromium without page errors or failed asset requests. Local Stockfish coaching loaded. API/session probes timed out with no response after 20 seconds, and the direct /health probe still had no response after 45 seconds. The user reported no runtime logs.
+
+Vercel's public loader captures Server.listen without invoking the supplied callback, awaits module import, then binds the captured server. The API previously awaited Nest's listen promise at module scope; that promise needs the intercepted callback, so module import could not finish. The new bootstrap regression reproduces this failure in an isolated child process without any database credentials. It failed on the previous entrypoint at its import deadline, then passed after explicitly awaiting app.init and issuing the final app.listen without awaiting it.
+
+Changed apps/api/src/main.ts, new apps/api/src/bootstrap.test.ts, the registration navigation wait in e2e/auth.spec.ts, and deployment/decision/verification notes. Preserved the pre-existing generated apps/web/next-env.d.ts change. No dependencies changed and no install was necessary.
+
+Actual results with installed Node 20.17.0/npm 10.8.2:
+
+- `npx --no-install vitest run apps/api/src/bootstrap.test.ts apps/web/config/api-origin.test.ts`: 4 tests passed in 2 files. The bootstrap test verifies successful module import, captured-server binding, health 200 and ordinary unconfigured-account 503.
+- `npm run build --workspace=@chess-coach/api`: passed; compiled bundle 184.9 kB.
+- `node .cache/verify-api-deployment.mjs` and the same command with `--vercel`: both passed with exit 0. Each copies the compiled API outside the repository without internal workspace packages. Both normal binding and host-intercepted binding returned health 200 and the expected account-storage-disabled 503.
+- `npm run typecheck`: all workspaces passed.
+- `npm run lint` and `npm run format:check`: passed. `git diff --check` passed with only line-ending conversion notices.
+- `npm run test:e2e:production -- e2e/auth.spec.ts`: final run **3 passed in 27.9s**, covering real registration, restored sessions, login/logout, authentication failure handling and theme/mobile accessibility with isolated PostgreSQL tables. Initial registration runs exceeded the old five-second assertion window; the full flow passed under a temporary diagnostic timeout. Set only the registration navigation assertion to 12 seconds to cover the app's existing 10-second API deadline and navigation, then reran the original full command successfully. No production request deadline or security control was relaxed. Playwright printed its existing NO_COLOR/FORCE_COLOR warning.
+- Built-artifact credential scan: zero leaks.
+
+No deployment, Vercel CLI build, full unit/browser suite or hosted CI run is claimed. The API must be rebuilt/redeployed with this entrypoint fix; changing dashboard output settings alone cannot correct the startup deadlock. Manual check after deployment: /health returns 200 and /api/community/session returns JSON, then sign in through the frontend. If a specific frontend URL remains blank while / and /play work, collect that URL and its browser error before making frontend changes. Socket/clock scheduling under hosted function lifetimes remains separate verification work.
+
+---
+
 # 2026-11-27 — Vercel API workspace-module packaging
 
 The API's FUNCTION_INVOCATION_FAILED runtime log reported ERR_MODULE_NOT_FOUND under /var/task/node_modules/@chess-coach/.... Added apps/api/vercel.json to build with the installed npm toolchain and select the existing compiled dist/main.js bundle via Output Directory dist. Updated deployment/decision notes with Root Directory apps/api, outside-root build-source access, dashboard overrides, private API environment settings and hosted smoke checks. No dependencies or application logic changed; no install was needed locally.
