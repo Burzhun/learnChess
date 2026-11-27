@@ -1,0 +1,15 @@
+node_modules
+.next
+dist
+out
+.tools
+.cache
+.pnpm-store
+package-lock.json
+AGENTS.md
+PROJECT_PLAN.md
+START_WITH_CODEX.md
+test-results
+playwright-report
+apps/web/public/engine
+**/next-env.d.ts

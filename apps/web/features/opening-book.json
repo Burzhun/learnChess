@@ -1,0 +1,351 @@
+{
+  "source": "lichess-org/chess-openings",
+  "revision": "48a8c0e733facfdc9a3723fe882e51ec28014074",
+  "license": "CC0-1.0",
+  "entries": [
+    {
+      "eco": "B00",
+      "name": "King's Pawn Game",
+      "pgn": "1. e4",
+      "kind": "opening",
+      "idea": "White occupies e4 and frees the queen and king bishop.",
+      "watch": "Develop pieces and consider how to support the central pawn."
+    },
+    {
+      "eco": "C20",
+      "name": "King's Pawn Game",
+      "pgn": "1. e4 e5",
+      "kind": "opening",
+      "idea": "Both players occupy the center with their king pawns.",
+      "watch": "Develop knights and bishops while watching the e4 and e5 pawns."
+    },
+    {
+      "eco": "A40",
+      "name": "Queen's Pawn Game",
+      "pgn": "1. d4",
+      "kind": "opening",
+      "idea": "White occupies d4 and opens the queen bishop diagonal.",
+      "watch": "Develop pieces and choose how to support or challenge the center."
+    },
+    {
+      "eco": "A10",
+      "name": "English Opening",
+      "pgn": "1. c4",
+      "kind": "opening",
+      "idea": "White uses the c-pawn to control d5 from the flank.",
+      "watch": "Decide how to build the center before committing all the central pawns."
+    },
+    {
+      "eco": "A04",
+      "name": "Zukertort Opening",
+      "pgn": "1. Nf3",
+      "kind": "opening",
+      "idea": "White develops the king knight before committing a central pawn.",
+      "watch": "Later pawn moves can transpose into several other openings."
+    },
+    {
+      "eco": "C40",
+      "name": "King's Knight Opening",
+      "pgn": "1. e4 e5 2. Nf3",
+      "kind": "opening",
+      "idea": "White develops the g1 knight and attacks the e5 pawn.",
+      "watch": "Black needs to consider the pawn while developing."
+    },
+    {
+      "eco": "B20",
+      "name": "Sicilian Defense",
+      "pgn": "1. e4 c5",
+      "kind": "opening",
+      "idea": "Black answers e4 with c5, challenging d4 from the flank.",
+      "watch": "Development and central pawn breaks shape the coming play."
+    },
+    {
+      "eco": "C00",
+      "name": "French Defense",
+      "pgn": "1. e4 e6",
+      "kind": "opening",
+      "idea": "Black plays e6, preparing to challenge the center with d5.",
+      "watch": "The e6 pawn blocks the c8 bishop until a path is created."
+    },
+    {
+      "eco": "B10",
+      "name": "Caro-Kann Defense",
+      "pgn": "1. e4 c6",
+      "kind": "opening",
+      "idea": "Black uses c6 to support a possible d5 advance.",
+      "watch": "Choose central exchanges with piece development in mind."
+    },
+    {
+      "eco": "B01",
+      "name": "Scandinavian Defense",
+      "pgn": "1. e4 d5",
+      "kind": "opening",
+      "idea": "Black immediately challenges the e4 pawn with d5.",
+      "watch": "After central exchanges, avoid spending unnecessary moves on the queen."
+    },
+    {
+      "eco": "B00",
+      "name": "Pirc Defense",
+      "pgn": "1. e4 d6",
+      "kind": "opening",
+      "idea": "Black starts with d6 and keeps the central pawn structure flexible.",
+      "watch": "White can build a broad center; Black must decide how to challenge it."
+    },
+    {
+      "eco": "A45",
+      "name": "Indian Defense",
+      "pgn": "1. d4 Nf6",
+      "kind": "opening",
+      "idea": "Black develops a knight that controls e4 rather than immediately playing d5.",
+      "watch": "The next pawn moves determine which Indian setup develops."
+    },
+    {
+      "eco": "E61",
+      "name": "King's Indian Defense",
+      "pgn": "1. d4 Nf6 2. c4 g6 3. Nc3",
+      "kind": "opening",
+      "idea": "Black combines Nf6 and g6 while White develops a center.",
+      "watch": "The g7 bishop needs an open diagonal, and the center needs a timely challenge."
+    },
+    {
+      "eco": "E20",
+      "name": "Nimzo-Indian Defense",
+      "pgn": "1. d4 Nf6 2. c4 e6 3. Nc3 Bb4",
+      "kind": "opening",
+      "idea": "Black develops Bb4, pinning the c3 knight to the king.",
+      "watch": "White must weigh central support, development and the possible doubled pawns after an exchange."
+    },
+    {
+      "eco": "D10",
+      "name": "Slav Defense",
+      "pgn": "1. d4 d5 2. c4 c6",
+      "kind": "opening",
+      "idea": "Black supports the d5 pawn with c6.",
+      "watch": "The c8 bishop can develop before an e6 move closes its diagonal."
+    },
+    {
+      "eco": "C50",
+      "name": "Italian Game",
+      "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4",
+      "kind": "opening",
+      "idea": "White develops the bishop to c4, where it attacks f7.",
+      "watch": "An attack on f7 alone does not prove that a sacrifice works."
+    },
+    {
+      "eco": "C60",
+      "name": "Ruy Lopez",
+      "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5",
+      "kind": "opening",
+      "idea": "White develops Bb5 and attacks the c6 knight.",
+      "watch": "Do not assume the e5 pawn is lost; check the concrete exchange sequence."
+    },
+    {
+      "eco": "C44",
+      "name": "Scotch Game",
+      "pgn": "1. e4 e5 2. Nf3 Nc6 3. d4",
+      "kind": "opening",
+      "idea": "White challenges the e5 center with an early d4 advance.",
+      "watch": "Central exchanges can open lines before development is complete."
+    },
+    {
+      "eco": "C25",
+      "name": "Vienna Game",
+      "pgn": "1. e4 e5 2. Nc3",
+      "kind": "opening",
+      "idea": "White develops the queen knight to c3 while keeping the f-pawn free.",
+      "watch": "The next moves may choose quiet development or a gambit."
+    },
+    {
+      "eco": "C41",
+      "name": "Philidor Defense",
+      "pgn": "1. e4 e5 2. Nf3 d6",
+      "kind": "opening",
+      "idea": "Black supports e5 with the d-pawn.",
+      "watch": "The f8 bishop needs a route into play, and White can challenge the center with d4."
+    },
+    {
+      "eco": "C42",
+      "name": "Petrov's Defense",
+      "pgn": "1. e4 e5 2. Nf3 Nf6",
+      "kind": "opening",
+      "idea": "Black develops Nf6 and counterattacks the e4 pawn.",
+      "watch": "Check the central pawn exchanges before assuming either e-pawn can be kept."
+    },
+    {
+      "eco": "D06",
+      "name": "Queen's Gambit",
+      "pgn": "1. d4 d5 2. c4",
+      "kind": "gambit",
+      "idea": "White offers the c4 pawn to challenge Black's d5 pawn.",
+      "watch": "The idea is central pressure and development; compensation or pawn recovery depends on the replies."
+    },
+    {
+      "eco": "D20",
+      "name": "Queen's Gambit Accepted",
+      "pgn": "1. d4 d5 2. c4 dxc4",
+      "kind": "gambit",
+      "idea": "Black has captured the offered c4 pawn.",
+      "watch": "White often aims to regain the pawn while building the center; immediate recovery is not mandatory."
+    },
+    {
+      "eco": "D30",
+      "name": "Queen's Gambit Declined",
+      "pgn": "1. d4 d5 2. c4 e6",
+      "kind": "gambit",
+      "idea": "Black supports d5 with e6 instead of taking on c4.",
+      "watch": "Both players need development; Black must find a route for the c8 bishop."
+    },
+    {
+      "eco": "D37",
+      "name": "Queen's Gambit Declined: Three Knights Variation",
+      "pgn": "1. d4 Nf6 2. c4 e6 3. Nf3 d5 4. Nc3",
+      "kind": "gambit",
+      "idea": "Three knights have developed around the queen-pawn center.",
+      "watch": "This position can arise through different move orders; keep developing before launching an attack."
+    },
+    {
+      "eco": "C30",
+      "name": "King's Gambit",
+      "pgn": "1. e4 e5 2. f4",
+      "kind": "gambit",
+      "idea": "White offers the f4 pawn to challenge e5 and seek active play.",
+      "watch": "Moving the f-pawn opens lines near the king. Compensation is not guaranteed."
+    },
+    {
+      "eco": "C33",
+      "name": "King's Gambit Accepted",
+      "pgn": "1. e4 e5 2. f4 exf4",
+      "kind": "gambit",
+      "idea": "Black has captured the offered f-pawn.",
+      "watch": "White aims for development and central activity while managing the exposed king."
+    },
+    {
+      "eco": "C30",
+      "name": "King's Gambit Declined: Classical Variation",
+      "pgn": "1. e4 e5 2. f4 Bc5",
+      "kind": "gambit",
+      "idea": "Black develops Bc5 instead of accepting the f4 pawn.",
+      "watch": "The bishop watches f2; White must consider king safety while developing."
+    },
+    {
+      "eco": "C31",
+      "name": "King's Gambit Declined: Falkbeer Countergambit",
+      "pgn": "1. e4 e5 2. f4 d5",
+      "kind": "gambit",
+      "idea": "Black counters the f-pawn offer by striking the center with d5.",
+      "watch": "Central captures can open lines quickly; calculate before collecting pawns."
+    },
+    {
+      "eco": "C21",
+      "name": "Danish Gambit",
+      "pgn": "1. e4 e5 2. d4 exd4 3. c3",
+      "kind": "gambit",
+      "idea": "White offers c3 after the d-pawn exchange to open lines for the bishops.",
+      "watch": "Fast development is the aim, not proof of enough compensation for the pawn."
+    },
+    {
+      "eco": "C21",
+      "name": "Danish Gambit Accepted",
+      "pgn": "1. e4 e5 2. d4 exd4 3. c3 dxc3",
+      "kind": "gambit",
+      "idea": "Black has taken on c3 after the central exchange.",
+      "watch": "White must decide how to continue development or recover material; another pawn offer is possible."
+    },
+    {
+      "eco": "C44",
+      "name": "Scotch Game: Scotch Gambit",
+      "pgn": "1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Bc4",
+      "kind": "gambit",
+      "idea": "White develops Bc4 while allowing Black to keep the pawn on d4 for now.",
+      "watch": "The idea is quick piece activity; the central pawn still needs concrete attention."
+    },
+    {
+      "eco": "C51",
+      "name": "Italian Game: Evans Gambit",
+      "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4",
+      "kind": "gambit",
+      "idea": "White offers the b4 pawn to the bishop on c5.",
+      "watch": "The aim is to gain development time and build a center with c3 and d4."
+    },
+    {
+      "eco": "C51",
+      "name": "Italian Game: Evans Gambit Accepted",
+      "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4",
+      "kind": "gambit",
+      "idea": "Black has accepted the b-pawn with Bxb4.",
+      "watch": "White aims to gain time against the bishop; do not assume this alone recovers the pawn."
+    },
+    {
+      "eco": "C29",
+      "name": "Vienna Game: Vienna Gambit",
+      "pgn": "1. e4 e5 2. Nc3 Nf6 3. f4",
+      "kind": "gambit",
+      "idea": "White plays f4 after developing Nc3, challenging e5.",
+      "watch": "The knight supports the center, but moving the f-pawn still requires care for the king."
+    },
+    {
+      "eco": "C42",
+      "name": "Petrov's Defense: Stafford Gambit",
+      "pgn": "1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6",
+      "kind": "gambit",
+      "idea": "Black develops Nc6 after White takes on e5, offering the e-pawn for activity.",
+      "watch": "Both players should finish development and check threats; traps are not forced wins."
+    },
+    {
+      "eco": "C42",
+      "name": "Petrov's Defense: Stafford Gambit Accepted",
+      "pgn": "1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6 4. Nxc6 dxc6",
+      "kind": "gambit",
+      "idea": "After the knight exchange, Black has doubled c-pawns and open bishop lines.",
+      "watch": "White remains a pawn ahead in the reference line, but king safety and development still matter."
+    },
+    {
+      "eco": "C40",
+      "name": "Latvian Gambit",
+      "pgn": "1. e4 e5 2. Nf3 f5",
+      "kind": "gambit",
+      "idea": "Black offers the f5 pawn to contest the center early.",
+      "watch": "The f-pawn move opens lines near Black's king; activity does not guarantee compensation."
+    },
+    {
+      "eco": "B21",
+      "name": "Sicilian Defense: Smith-Morra Gambit",
+      "pgn": "1. e4 c5 2. d4 cxd4 3. c3",
+      "kind": "gambit",
+      "idea": "White offers c3 to remove the black pawn from d4 and open lines.",
+      "watch": "White aims for rapid development; whether the pawn sacrifice is justified depends on the position."
+    },
+    {
+      "eco": "A51",
+      "name": "Indian Defense: Budapest Gambit",
+      "pgn": "1. d4 Nf6 2. c4 e5",
+      "kind": "gambit",
+      "idea": "Black offers e5 to challenge the d4 center.",
+      "watch": "After dxe5, Black can develop actively and try to recover the pawn."
+    },
+    {
+      "eco": "A57",
+      "name": "Benko Gambit",
+      "pgn": "1. d4 Nf6 2. c4 c5 3. d5 b5",
+      "kind": "gambit",
+      "idea": "Black offers b5 to undermine White's queenside pawn chain.",
+      "watch": "The aim is pressure along queenside files; compensation needs assessment, not assumption."
+    },
+    {
+      "eco": "D08",
+      "name": "Queen's Gambit Declined: Albin Countergambit",
+      "pgn": "1. d4 d5 2. c4 e5",
+      "kind": "gambit",
+      "idea": "Black answers the c4 offer with an e5 pawn offer of their own.",
+      "watch": "A central pawn on d4 can become a theme after dxe5; watch development and king safety."
+    },
+    {
+      "eco": "A40",
+      "name": "Englund Gambit",
+      "pgn": "1. d4 e5",
+      "kind": "gambit",
+      "idea": "Black immediately offers e5 against White's d4 pawn.",
+      "watch": "The idea is active development after dxe5. Opening traps are possibilities, not guaranteed outcomes."
+    }
+  ]
+}

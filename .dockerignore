@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/dist
+.tools
+.cache
+.pnpm-store
+data
+**/data
+.env
+.env.*
+!.env.example
+.git
+test-results
+playwright-report

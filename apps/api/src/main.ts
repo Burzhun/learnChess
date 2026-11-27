@@ -1,0 +1,24 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.js';
+import { json } from 'express';
+import { loadEnvFile } from 'node:process';
+import { COMMUNITY_SERVICE } from './community/controller';
+import { CommunityHub } from './community/hub';
+try {
+  loadEnvFile('../../.env');
+} catch (error) {
+  if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+    throw error;
+}
+
+const app = await NestFactory.create(AppModule, { bodyParser: false });
+app.use(json({ limit: '8kb', strict: true }));
+app.enableShutdownHooks();
+const community = app.get(COMMUNITY_SERVICE);
+const hub = new CommunityHub(app.getHttpServer(), community);
+community.closeConnections = () => hub.close();
+await app.listen(
+  Number(process.env.PORT ?? 3001),
+  process.env.API_HOST ?? '127.0.0.1',
+);

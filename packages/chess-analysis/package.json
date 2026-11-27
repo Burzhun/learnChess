@@ -1,0 +1,16 @@
+{
+  "name": "@chess-coach/chess-analysis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chess-coach/chess-core": "0.1.0",
+    "@chess-coach/stockfish-client": "0.1.0"
+  }
+}
