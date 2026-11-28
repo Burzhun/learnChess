@@ -60,10 +60,7 @@ export class CommunityGateway
   private invalidRedis = false;
   private initialized = false;
   private closing: Promise<void> | undefined;
-  private readonly authentication = new WeakMap<
-    Socket,
-    { token: string; csrf: string }
-  >();
+  private readonly authentication = new WeakMap<Socket, { hash: string }>();
 
   constructor(
     @Inject(COMMUNITY_SERVICE) private readonly service: CommunityService,
@@ -81,14 +78,26 @@ export class CommunityGateway
           `socket:${socket.handshake.address || 'unknown'}`,
           60,
         );
-        const csrf: unknown = socket.handshake.auth.csrf;
-        if (typeof csrf !== 'string' || !/^[a-f0-9]{64}$/.test(csrf))
-          throw new Error();
-        const id = await this.service.identity(
-          cookieToken(socket.handshake.headers.cookie),
-          csrf,
-        );
-        this.authentication.set(socket, { token: id.token, csrf });
+        let id: { hash: string; user: { id: string } };
+        if ('ticket' in socket.handshake.auth) {
+          id = await this.service.consumeSocketTicket(
+            socket.handshake.auth.ticket,
+            socket.handshake.headers.origin ?? '',
+          );
+        } else {
+          const csrf: unknown = socket.handshake.auth.csrf;
+          if (typeof csrf !== 'string' || !/^[a-f0-9]{64}$/.test(csrf))
+            throw new Error();
+          id = await this.service.identity(
+            cookieToken(socket.handshake.headers.cookie),
+            csrf,
+          );
+        }
+        this.authentication.set(socket, { hash: id.hash });
+        // Adapter socket inspection includes handshake metadata. Keep neither
+        // consumed tickets nor legacy account cookies/CSRF values there.
+        socket.handshake.auth = {};
+        delete socket.handshake.headers.cookie;
         socket.data.hash = id.hash;
         socket.data.userId = id.user.id;
         next();
@@ -231,9 +240,7 @@ export class CommunityGateway
   private async identity(socket: Socket): Promise<string> {
     const authentication = this.authentication.get(socket);
     if (!authentication) throw new HttpException('Please log in', 401);
-    return (
-      await this.service.identity(authentication.token, authentication.csrf)
-    ).user.id;
+    return (await this.service.identityByHash(authentication.hash)).user.id;
   }
 
   private failure(error: unknown): GameAck {

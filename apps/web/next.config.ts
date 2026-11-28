@@ -1,11 +1,12 @@
 import type { NextConfig } from 'next';
 import { resolve } from 'node:path';
-import { apiRewrites } from './config/api-origin';
+import { apiRewrites, socketClientOrigin } from './config/api-origin';
 const config: NextConfig = {
   poweredByHeader: false,
   output: 'standalone',
   outputFileTracingRoot: resolve(import.meta.dirname, '../..'),
   allowedDevOrigins: ['127.0.0.1'],
+  env: { NEXT_PUBLIC_SOCKET_ORIGIN: socketClientOrigin(process.env) },
   async rewrites() {
     return apiRewrites(process.env.API_ORIGIN);
   },

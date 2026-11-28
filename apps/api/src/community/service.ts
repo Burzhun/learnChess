@@ -16,6 +16,7 @@ import {
   gameSettingsSchema,
   gameClockSchema,
   rematchRequestSchema,
+  socketTicketSchema,
   type GameSettings,
   type GameSnapshot,
   type PublicUser,
@@ -29,6 +30,7 @@ import {
   passwordMatches,
   sameSecret,
   sessionHash,
+  requireOrigin,
 } from './security';
 import {
   advanceClock,
@@ -111,6 +113,12 @@ export class CommunityService {
   ): Promise<AccountIdentity> {
     if (!token) throw new HttpException('Please log in', 401);
     const hash = sessionHash(token);
+    const identity = await this.identityByHash(hash);
+    if (csrf !== undefined && !sameSecret(csrfFor(token), csrf))
+      throw new HttpException('Invalid request token', 403);
+    return { ...identity, token };
+  }
+  async identityByHash(hash: string): Promise<Omit<AccountIdentity, 'token'>> {
     const row = await this.storage.db
       .prepare(
         'SELECT s.user_id,u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.hash=$1 AND s.expires>$2',
@@ -118,13 +126,57 @@ export class CommunityService {
       .get(hash, Date.now());
     if (!row)
       throw new HttpException('Session expired. Please log in again.', 401);
-    if (csrf !== undefined && !sameSecret(csrfFor(token), csrf))
-      throw new HttpException('Invalid request token', 403);
     return {
       user: publicUserSchema.parse({ id: row.user_id, username: row.username }),
       hash,
-      token,
     };
+  }
+  async socketTicket(hash: string, origin: string) {
+    this.requireRealtime();
+    requireOrigin(origin);
+    await this.limit(`socket-ticket:${hash}`, 30);
+    return await this.storage.transaction(async () => {
+      const now = Date.now();
+      const session = await this.storage.db
+        .prepare('SELECT expires FROM sessions WHERE hash=$1 AND expires>$2')
+        .get(hash, now);
+      if (!session)
+        throw new HttpException('Session expired. Please log in again.', 401);
+      await this.storage.db
+        .prepare('DELETE FROM socket_tickets WHERE expires<=$1')
+        .run(now);
+      const count = await this.storage.db
+        .prepare(
+          'SELECT count(*) AS count FROM socket_tickets WHERE session_hash=$1',
+        )
+        .get(hash);
+      if (Number(count?.count) >= 8)
+        throw new HttpException(
+          'Too many pending socket connections. Try again shortly.',
+          429,
+        );
+      const ticket = randomBytes(32).toString('base64url');
+      const expiresAt = Math.min(Number(session.expires), now + 60000);
+      await this.storage.db
+        .prepare('INSERT INTO socket_tickets VALUES($1,$2,$3,$4)')
+        .run(sessionHash(ticket), hash, origin, expiresAt);
+      return socketTicketSchema.parse({ ticket, expiresAt });
+    });
+  }
+  async consumeSocketTicket(input: unknown, origin: string) {
+    requireOrigin(origin);
+    const ticket = this.parse(socketTicketSchema.shape.ticket, input);
+    const row = await this.storage.db
+      .prepare(
+        'DELETE FROM socket_tickets WHERE hash=$1 AND origin=$2 AND expires>$3 RETURNING session_hash',
+      )
+      .get(sessionHash(ticket), origin, Date.now());
+    if (!row)
+      throw new HttpException(
+        'Socket ticket expired or already used. Reconnect.',
+        401,
+      );
+    return await this.identityByHash(String(row.session_hash));
   }
   async session(token: string | undefined) {
     if (!this.store) throw new HttpException('Accounts unavailable', 503);

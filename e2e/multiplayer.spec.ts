@@ -1,8 +1,44 @@
-import { test, expect as baseExpect, type Page } from '@playwright/test';
+import {
+  test,
+  expect as baseExpect,
+  type Page,
+  type BrowserContext,
+  type WebSocketRoute,
+} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 // Online transitions include a remote PostgreSQL round trip and an 8s socket cap.
 const expect = baseExpect.configure({ timeout: 15000 });
 test.use({ actionTimeout: 15000 });
+
+async function routeDirectSocketToOtherApi(context: BrowserContext) {
+  const routes = new Set<WebSocketRoute>();
+  let offline = false;
+  const origin = process.env.E2E_SECOND_SOCKET_ORIGIN;
+  if (origin) {
+    const target = new URL(origin);
+    target.protocol = target.protocol === 'https:' ? 'wss:' : 'ws:';
+    await context.routeWebSocket('**/socket.io**', (route) => {
+      if (offline) {
+        void route.close();
+        return;
+      }
+      routes.add(route);
+      const upstream = new URL(route.url());
+      upstream.protocol = target.protocol;
+      upstream.host = target.host;
+      route.connectToServer(upstream.href);
+    });
+  }
+  return {
+    async setOffline(value: boolean) {
+      offline = value;
+      if (value) {
+        await Promise.allSettled([...routes].map((route) => route.close()));
+        routes.clear();
+      }
+    },
+  };
+}
 
 async function register(page: Page, name: string) {
   await page.goto('/register');
@@ -61,6 +97,20 @@ test('friend games send moves immediately, synchronize clocks, keep allowed help
     serviceWorkers: 'block',
   });
   const opponent = await second.newPage();
+  const secondSocketRouting = await routeDirectSocketToOtherApi(second);
+  const socketUrls: string[] = [];
+  let failReconnectTicket = false;
+  await opponent.route('**/api/community/socket-ticket', async (route) => {
+    if (failReconnectTicket) {
+      failReconnectTicket = false;
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Temporary authentication outage' }),
+      });
+    } else await route.continue();
+  });
+  page.on('websocket', (socket) => socketUrls.push(socket.url()));
   const suffix = Date.now().toString(36);
   const white = `White_${suffix}`,
     black = `Black_${suffix}`;
@@ -82,6 +132,17 @@ test('friend games send moves immediately, synchronize clocks, keep allowed help
       .getByLabel('Time control', { exact: true })
       .selectOption('180:2');
     await openGames(page, opponent);
+    if (process.env.E2E_SOCKET_ORIGIN) {
+      const expected = new URL(process.env.E2E_SOCKET_ORIGIN);
+      expected.protocol = expected.protocol === 'https:' ? 'wss:' : 'ws:';
+      await expect.poll(() => socketUrls.length).toBeGreaterThan(0);
+      expect(
+        socketUrls.every((url) => new URL(url).origin === expected.origin),
+      ).toBe(true);
+      expect(
+        await page.context().cookies(process.env.E2E_SOCKET_ORIGIN),
+      ).toEqual([]);
+    }
     await expect(page.getByTestId('white-clock')).toBeVisible();
     await expect(opponent.getByTestId('black-clock')).toHaveText('3:00');
     for (const player of [page, opponent]) {
@@ -147,11 +208,14 @@ test('friend games send moves immediately, synchronize clocks, keep allowed help
     );
     expect(Math.abs(whiteTime - otherWhiteTime)).toBeLessThan(2000);
     await second.setOffline(true);
+    await secondSocketRouting.setOffline(true);
     await expect(opponent.getByTestId('online-status')).toContainText(
       'Disconnected',
     );
     await move(page, 'g1f3');
     await expect(page.getByTestId('fen')).toContainText('5N2');
+    await secondSocketRouting.setOffline(false);
+    failReconnectTicket = true;
     await second.setOffline(false);
     await expect(opponent.getByTestId('online-status')).toContainText(
       'Connected',
@@ -234,6 +298,7 @@ test('host chooses independent helpers and custom clocks; disabled player loads 
     serviceWorkers: 'block',
   });
   const other = await otherContext.newPage();
+  await routeDirectSocketToOtherApi(otherContext);
   const suffix = Date.now().toString(36);
   let helperRequests = 0;
   page.on('request', (request) => {

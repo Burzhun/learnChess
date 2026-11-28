@@ -68,6 +68,7 @@ for (const child of children) {
       'community_meta',
       'users',
       'sessions',
+      'socket_tickets',
       'community_limits',
       'friendships',
       'invitations',

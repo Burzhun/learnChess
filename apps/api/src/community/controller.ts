@@ -71,6 +71,15 @@ export class CommunityController {
   ) {
     return await this.authenticate(body, req, res, true);
   }
+  @Post('socket-ticket')
+  async socketTicket(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const id = await this.identity(req);
+    res.setHeader('Cache-Control', 'no-store');
+    return await this.service.socketTicket(id.hash, req.get('origin') ?? '');
+  }
   @Post('login')
   async login(
     @Body()

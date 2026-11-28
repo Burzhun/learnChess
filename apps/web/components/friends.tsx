@@ -5,6 +5,7 @@ import { io, type Socket } from 'socket.io-client';
 import {
   gameAckSchema,
   lobbySchema,
+  socketTicketSchema,
   type Lobby,
   type GameSnapshot,
   type CommunitySession,
@@ -13,6 +14,7 @@ import {
 import { addLine, createStudy } from '@chess-coach/study-tree';
 import {
   communityRequest,
+  CommunityRequestError,
   useCommunitySession,
   validatedGame,
 } from '../features/community';
@@ -129,17 +131,56 @@ function ConnectedFriends({ session }: { session: CommunitySession }) {
     [acceptSnapshot],
   );
   useEffect(() => {
-    const connection = io({
+    let disposed = false;
+    let authRequest = 0;
+    const connection = io(process.env.NEXT_PUBLIC_SOCKET_ORIGIN || undefined, {
       path: '/socket.io',
       addTrailingSlash: false,
       transports: ['websocket'],
-      auth: { csrf: session.csrf },
+      auth: (done) => {
+        const request = ++authRequest;
+        void communityRequest('socket-ticket', {}, session.csrf)
+          .then((raw) => {
+            if (disposed || request !== authRequest) return;
+            const { ticket } = socketTicketSchema.parse(raw);
+            done({ ticket });
+          })
+          .catch((error: unknown) => {
+            if (disposed || request !== authRequest) return;
+            const retryable =
+              error instanceof CommunityRequestError &&
+              (error.status === undefined ||
+                error.status === 429 ||
+                error.status >= 500);
+            setError(
+              error instanceof Error
+                ? error.message
+                : 'Socket authentication unavailable.',
+            );
+            setConnected(false);
+            setSynced(false);
+            if (retryable) retryConnection();
+            else connection.disconnect();
+          });
+      },
       autoConnect: false,
       reconnectionDelayMax: 5000,
     });
     socket.current = connection;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
+    const retryConnection = () => {
+      if (disposed) return;
+      if (retryTimer) clearTimeout(retryTimer);
+      connection.disconnect();
+      if (!navigator.onLine) return;
+      retryTimer = setTimeout(
+        () => {
+          if (!disposed) connection.connect();
+        },
+        Math.min(500 * 2 ** Math.min(retries++, 4), 5000),
+      );
+    };
     const load = () => {
       void refresh();
     };
@@ -169,11 +210,7 @@ function ConnectedFriends({ session }: { session: CommunitySession }) {
         data.retryable === true &&
         !connection.active
       ) {
-        if (retryTimer) clearTimeout(retryTimer);
-        retryTimer = setTimeout(
-          () => connection.connect(),
-          Math.min(500 * 2 ** Math.min(retries++, 4), 5000),
-        );
+        retryConnection();
       }
     });
     connection.on('lobby:changed', load);
@@ -185,9 +222,24 @@ function ConnectedFriends({ session }: { session: CommunitySession }) {
         setError('Game update failed validation. Reconnect before moving.');
       }
     });
-    connection.connect();
+    const offline = () => {
+      authRequest++;
+      if (retryTimer) clearTimeout(retryTimer);
+      connection.disconnect();
+      setConnected(false);
+      setSynced(false);
+    };
+    const online = () => {
+      if (!disposed) connection.connect();
+    };
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
+    if (navigator.onLine) connection.connect();
     load();
     return () => {
+      disposed = true;
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', online);
       if (retryTimer) clearTimeout(retryTimer);
       connection.removeAllListeners();
       connection.disconnect();

@@ -6,6 +6,7 @@ export const databaseTables = [
   'community_meta',
   'users',
   'sessions',
+  'socket_tickets',
   'community_limits',
   'friendships',
   'invitations',
@@ -124,7 +125,12 @@ export class DatabaseConnection {
   private sql(sql: string): string {
     if (!this.tablePrefix) return sql;
     const identifiers = new Set(
-      databaseTables.concat(['sessions_user', 'games_deadline']),
+      databaseTables.concat([
+        'sessions_user',
+        'games_deadline',
+        'socket_tickets_session',
+        'socket_tickets_expiry',
+      ]),
     );
     return sql.replace(
       /'(?:''|[^'])*'|"(?:""|[^"])*"|\b[a-z_][a-z0-9_]*\b/g,

@@ -1,4 +1,11 @@
 import { z } from 'zod';
+
+export const socketTicketSchema = z
+  .object({
+    ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    expiresAt: z.number().int().positive(),
+  })
+  .strict();
 import { uciSchema } from './ai';
 
 export const publicUserSchema = z

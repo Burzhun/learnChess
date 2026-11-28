@@ -1,4 +1,4 @@
-export function apiRewrites(value: string | undefined) {
+export function apiOrigin(value: string | undefined) {
   const configured = value?.trim() || 'http://127.0.0.1:3001';
   let origin: string;
   try {
@@ -19,6 +19,18 @@ export function apiRewrites(value: string | undefined) {
       'API_ORIGIN must be an HTTP(S) origin without credentials, a path, query or fragment.',
     );
   }
+  return origin;
+}
+export function socketClientOrigin(env: Record<string, string | undefined>) {
+  const explicit = env.NEXT_PUBLIC_SOCKET_ORIGIN?.trim();
+  return explicit
+    ? apiOrigin(explicit)
+    : env.VERCEL === '1'
+      ? apiOrigin(env.API_ORIGIN)
+      : '';
+}
+export function apiRewrites(value: string | undefined) {
+  const origin = apiOrigin(value);
   return ['/api/community/:path*', '/socket.io/:path*', '/api/ai/:path*'].map(
     (source) => ({
       source,

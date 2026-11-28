@@ -19,6 +19,8 @@ For the separate **API Vercel project**, set Root Directory to `apps/api` and en
 
 The API entrypoint must finish module evaluation before the host binds its captured HTTP server. Keep `await app.init()` before the final **non-awaited** `app.listen()` call in `apps/api/src/main.ts`. Vercel captures the first listen call without running its callback until after import; awaiting Nest's listen promise at module scope creates a startup deadlock. This is independently covered by `apps/api/src/bootstrap.test.ts`. A deployment with the earlier entrypoint can hang even at `/health`; rebuild and redeploy the API after applying the fix. A homepage/local Stockfish page that loads while account requests hang points to the API, not to frontend build output settings.
 
+For separate Vercel projects, WebSockets connect directly to the public API. `VERCEL=1` web builds use `API_ORIGIN` as the socket origin automatically; optionally set `NEXT_PUBLIC_SOCKET_ORIGIN=https://learn-chess-server.vercel.app` on the frontend to override it. REST still uses the frontend proxy. Deploy the API before the frontend because direct socket authentication now uses a CSRF-protected, single-use ticket endpoint instead of depending on a cookie from another domain. Keep API `WEB_ORIGINS=https://learn-chess-phi.vercel.app` (plus any explicitly used development origins). The reported proxy returned 400 while the direct API accepted 101. Details and ticket limits are in [realtime operations](realtime.md).
+
 Production smoke checks before opening access:
 
 - Homepage, analysis and privacy return 200; worker JS and WASM return correct MIME types. GPL license and corresponding source/network download alongside the engine.

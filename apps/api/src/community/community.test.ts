@@ -21,6 +21,7 @@ const services: CommunityService[] = [];
 afterEach(async () => {
   for (const service of services.splice(0)) await service.onModuleDestroy();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 async function service(database: TestDatabase = testDatabase()) {
   const result = new CommunityService(await database.community());
@@ -30,6 +31,69 @@ async function service(database: TestDatabase = testDatabase()) {
 const credentials = (username: string) => ({
   username,
   password: 'a long test password',
+});
+it('uses single-use hashed socket tickets across services, bound to origin, expiry and a revocable session', async () => {
+  const database = testDatabase();
+  const api = await service(database);
+  const other = await service(database);
+  const account = await api.authenticate(
+    credentials('TicketPlayer'),
+    'ticket-test',
+    true,
+  );
+  const hash = sessionHash(account.token);
+  const origin = (process.env.WEB_ORIGINS ?? 'http://localhost:3000')
+    .split(',')[0]!
+    .trim();
+  const ticket = await api.socketTicket(hash, origin);
+  vi.stubEnv('WEB_ORIGINS', `${origin},https://other-allowed.example`);
+  expect(ticket.ticket).not.toBe(account.token);
+  const row = await api
+    .store!.db.prepare('SELECT hash,session_hash FROM socket_tickets')
+    .get();
+  expect(row).toEqual({ hash: sessionHash(ticket.ticket), session_hash: hash });
+  await expect(
+    other.consumeSocketTicket(ticket.ticket, 'https://untrusted.example'),
+  ).rejects.toThrow();
+  await expect(
+    other.consumeSocketTicket(ticket.ticket, 'https://other-allowed.example'),
+  ).rejects.toThrow();
+  const results = await Promise.allSettled([
+    api.consumeSocketTicket(ticket.ticket, origin),
+    other.consumeSocketTicket(ticket.ticket, origin),
+  ]);
+  expect(
+    results.filter((result) => result.status === 'fulfilled'),
+  ).toHaveLength(1);
+  expect(results.filter((result) => result.status === 'rejected')).toHaveLength(
+    1,
+  );
+  const expired = await api.socketTicket(hash, origin);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(expired.expiresAt + 1);
+  await expect(
+    other.consumeSocketTicket(expired.ticket, origin),
+  ).rejects.toThrow();
+  clock.mockRestore();
+  await api
+    .store!.db.prepare('DELETE FROM socket_tickets WHERE hash=$1')
+    .run(sessionHash(expired.ticket));
+  for (let index = 0; index < 8; index++) await api.socketTicket(hash, origin);
+  await expect(api.socketTicket(hash, origin)).rejects.toMatchObject({
+    status: 429,
+  });
+  await api
+    .store!.db.prepare('DELETE FROM socket_tickets WHERE session_hash=$1')
+    .run(hash);
+  const revoked = await api.socketTicket(hash, origin);
+  await api.logout(account.token);
+  await expect(
+    other.consumeSocketTicket(revoked.ticket, origin),
+  ).rejects.toThrow();
+  expect(
+    await api
+      .store!.db.prepare('SELECT count(*) AS count FROM socket_tickets')
+      .get(),
+  ).toEqual({ count: 0 });
 });
 async function players(api: CommunityService) {
   return Promise.all(
@@ -230,7 +294,12 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
       },
       body: JSON.stringify(body),
     });
-  const connect = (token?: string, csrf?: string, allowed = origin) =>
+  const connect = (
+    token?: string,
+    csrf?: string,
+    allowed = origin,
+    ticket?: string,
+  ) =>
     new Promise<Socket>((resolve, reject) => {
       const socket = io(url, {
         transports: ['websocket'],
@@ -240,7 +309,7 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
           Origin: allowed,
           ...(token ? { Cookie: `cc_account=${token}` } : {}),
         },
-        auth: { csrf },
+        auth: ticket ? { ticket } : { csrf },
       });
       sockets.push(socket);
       socket.once('connect', () => resolve(socket));
@@ -291,7 +360,15 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
     await expect(
       connect(token, a.csrf, 'https://untrusted.example'),
     ).rejects.toThrow();
-    const white = await connect(token, a.csrf);
+    expect((await post('socket-ticket', {}, cookie)).status).toBe(403);
+    const ticketResponse = await post('socket-ticket', {}, cookie, a.csrf);
+    expect(ticketResponse.status).toBe(201);
+    expect(ticketResponse.headers.get('cache-control')).toBe('no-store');
+    const ticket = (await ticketResponse.json()) as { ticket: string };
+    const white = await connect(undefined, undefined, origin, ticket.ticket);
+    await expect(
+      connect(undefined, undefined, origin, ticket.ticket),
+    ).rejects.toThrow();
     const black = await connect(b.token, b.csrf);
     const serverSocket = [
       ...app.get(CommunityGateway).io.sockets.sockets.values(),
@@ -300,6 +377,12 @@ it('enforces HTTP Origin/CSRF and authenticates Socket.IO, synchronizes moves, r
       hash: sessionHash(token),
       userId: a.user.id,
     });
+    for (const connected of app
+      .get(CommunityGateway)
+      .io.sockets.sockets.values()) {
+      expect(connected.handshake.auth).toEqual({});
+      expect(connected.handshake.headers.cookie).toBeUndefined();
+    }
     expect(await emit(white, 'game:join', { gameId: 123 })).toMatchObject({
       ok: false,
       code: 'INVALID',

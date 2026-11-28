@@ -19,6 +19,9 @@ export class CommunityStore {
         await db.exec(`CREATE TABLE IF NOT EXISTS community_meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY,username TEXT NOT NULL,username_key TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,created BIGINT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires BIGINT NOT NULL);
+        CREATE TABLE IF NOT EXISTS socket_tickets (hash TEXT PRIMARY KEY,session_hash TEXT NOT NULL REFERENCES sessions(hash) ON DELETE CASCADE,origin TEXT NOT NULL,expires BIGINT NOT NULL);
+        CREATE INDEX IF NOT EXISTS socket_tickets_session ON socket_tickets(session_hash);
+        CREATE INDEX IF NOT EXISTS socket_tickets_expiry ON socket_tickets(expires);
         CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
         CREATE TABLE IF NOT EXISTS community_limits (key TEXT PRIMARY KEY,count BIGINT NOT NULL,expires BIGINT NOT NULL);
         CREATE TABLE IF NOT EXISTS friendships (id TEXT PRIMARY KEY,a TEXT NOT NULL,b TEXT NOT NULL,requester TEXT NOT NULL,status TEXT NOT NULL,created BIGINT NOT NULL,UNIQUE(a,b));

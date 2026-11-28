@@ -7,6 +7,14 @@ import {
   type GameSnapshot,
 } from '@chess-coach/contracts';
 import { replay } from '@chess-coach/chess-core';
+export class CommunityRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
 export async function communityRequest(
   path: string,
   body?: unknown,
@@ -26,28 +34,34 @@ export async function communityRequest(
           },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).catch(() => {
-    throw new Error(
+    throw new CommunityRequestError(
       'Accounts and friend games are unavailable or timed out. Local play still works.',
     );
   });
-  const raw = await response.text();
+  const raw = await response.text().catch(() => {
+    throw new CommunityRequestError(
+      'Accounts and friend games are unavailable or timed out. Local play still works.',
+    );
+  });
   if (raw.length > 1024 * 1024) throw new Error('Server response is too large');
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    throw new Error(
+    throw new CommunityRequestError(
       'Accounts and friend games are unavailable. Local play still works.',
+      response.status,
     );
   }
   if (!response.ok)
-    throw new Error(
+    throw new CommunityRequestError(
       typeof data === 'object' &&
         data &&
         'message' in data &&
         typeof data.message === 'string'
         ? data.message
         : 'Request failed. Please try again.',
+      response.status,
     );
   return data;
 }

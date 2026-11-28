@@ -68,6 +68,9 @@ it('fails configured invalid Redis closed instead of accepting isolated online w
   try {
     await hub.onApplicationBootstrap();
     expect(hub.available).toBe(false);
+    await expect(
+      service.socketTicket('session', 'http://localhost:3000'),
+    ).rejects.toMatchObject({ status: 503 });
     await expect(service.requestFriend('player', {})).rejects.toMatchObject({
       status: 503,
     });

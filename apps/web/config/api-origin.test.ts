@@ -1,5 +1,27 @@
 import { expect, it } from 'vitest';
-import { apiRewrites } from './api-origin';
+import { apiRewrites, socketClientOrigin } from './api-origin';
+
+it('uses the public API origin for Vercel sockets and supports an explicit public override', () => {
+  expect(socketClientOrigin({ API_ORIGIN: 'http://api:3001' })).toBe('');
+  expect(
+    socketClientOrigin({
+      VERCEL: '1',
+      API_ORIGIN: ' https://api.example.com/ ',
+    }),
+  ).toBe('https://api.example.com');
+  expect(
+    socketClientOrigin({
+      NEXT_PUBLIC_SOCKET_ORIGIN: 'https://socket.example.com/',
+      VERCEL: '1',
+      API_ORIGIN: 'http://api:3001',
+    }),
+  ).toBe('https://socket.example.com');
+  expect(() =>
+    socketClientOrigin({
+      NEXT_PUBLIC_SOCKET_ORIGIN: 'https://user:secret@socket.example.com',
+    }),
+  ).toThrow('API_ORIGIN must be');
+});
 
 it('normalizes pasted trailing slashes for community, AI and Socket.IO proxy paths', () => {
   const expected = [
